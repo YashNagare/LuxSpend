@@ -2,15 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { NavLink } from 'react-router-dom'
 import { coreApi } from '../coreApi'
 
-export function NotificationsNavLink() {
+interface NotificationsNavLinkProps {
+  glyph?: string
+}
+
+export function NotificationsNavLink({ glyph = '◌' }: NotificationsNavLinkProps) {
   const unreadCount = useQuery({
     queryKey: ['notification-unread-count'],
     queryFn: coreApi.unreadNotificationCount,
   })
 
   return (
-    <NavLink to="/notifications" aria-label="Notifications">
-      Notifications
+    <NavLink className="sidebar-link" to="/notifications" aria-label="Notifications">
+      <span className="sidebar-glyph" aria-hidden="true">{glyph}</span>
+      <span>Notifications</span>
       {unreadCount.isError ? (
         <span className="notification-count-error" title="Unread count unavailable">!</span>
       ) : unreadCount.data && unreadCount.data.count > 0 ? (

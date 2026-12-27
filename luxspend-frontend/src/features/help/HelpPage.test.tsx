@@ -8,6 +8,6 @@ describe('HelpPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Help & FAQ' })).toBeInTheDocument()
     expect(screen.getByText(/balances are not synchronized with a bank/i)).toBeInTheDocument()
-    expect(screen.getByText(/Support ticket submission is not available/i)).toBeInTheDocument()
+    expect(screen.getByText(/Open Support to create a ticket/i)).toBeInTheDocument()
   })
 })

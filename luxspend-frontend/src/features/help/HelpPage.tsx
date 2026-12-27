@@ -21,7 +21,7 @@ const helpTopics = [
   },
   {
     question: 'Can I submit a support ticket here?',
-    answer: 'Support ticket submission is not available in this version of LuxSpend.',
+    answer: 'Yes. Open Support to create a ticket or close it after the issue is resolved.',
   },
 ]
 

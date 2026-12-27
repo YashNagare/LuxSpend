@@ -211,6 +211,72 @@ describe('coreApi notification endpoints', () => {
     })
   })
 
+  describe('coreApi analytics, search, settings, and support endpoints', () => {
+    beforeEach(() => {
+      vi.clearAllMocks()
+      get.mockResolvedValue({ data: {} })
+      post.mockResolvedValue({ data: {} })
+      put.mockResolvedValue({ data: {} })
+    })
+
+    it('requests analytics aggregates for an explicit period', async () => {
+      await coreApi.analyticsOverview('2026-12-01', '2026-12-27')
+      await coreApi.analyticsCashFlow('2026-12-01', '2026-12-27')
+      await coreApi.analyticsCategories('2026-12-01', '2026-12-27', 'EXPENSE', 1, 20)
+
+      expect(get).toHaveBeenNthCalledWith(1, '/analytics/overview', {
+        params: { from: '2026-12-01', to: '2026-12-27' },
+      })
+      expect(get).toHaveBeenNthCalledWith(2, '/analytics/cash-flow', {
+        params: { from: '2026-12-01', to: '2026-12-27' },
+      })
+      expect(get).toHaveBeenNthCalledWith(3, '/analytics/categories', {
+        params: {
+          from: '2026-12-01',
+          to: '2026-12-27',
+          type: 'EXPENSE',
+          page: 1,
+          size: 20,
+        },
+      })
+    })
+
+    it('requests global search and updates user settings', async () => {
+      await coreApi.search('salary', 2, 20)
+      await coreApi.updateSettings({
+        theme: 'DARK',
+        dateFormat: 'DAY_MONTH_YEAR',
+        defaultAccountId: null,
+        defaultPaymentMode: 'UPI',
+      })
+
+      expect(get).toHaveBeenCalledWith('/search', {
+        params: { q: 'salary', page: 2, size: 20 },
+      })
+      expect(put).toHaveBeenCalledWith('/settings', {
+        theme: 'DARK',
+        dateFormat: 'DAY_MONTH_YEAR',
+        defaultAccountId: null,
+        defaultPaymentMode: 'UPI',
+      })
+    })
+
+    it('creates, lists, and closes user support tickets', async () => {
+      await coreApi.supportTickets()
+      await coreApi.createSupportTicket({ subject: 'CSV help', message: 'Need export help.' })
+      await coreApi.closeSupportTicket('ticket-1')
+
+      expect(get).toHaveBeenCalledWith('/support/tickets', {
+        params: { page: 0, size: 20 },
+      })
+      expect(post).toHaveBeenCalledWith('/support/tickets', {
+        subject: 'CSV help',
+        message: 'Need export help.',
+      })
+      expect(post).toHaveBeenCalledWith('/support/tickets/ticket-1/close')
+    })
+  })
+
   it('calls backend read, read-all, dismiss, and unread-count operations', async () => {
     await coreApi.unreadNotificationCount()
     await coreApi.markNotificationRead('notification-1')

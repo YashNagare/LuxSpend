@@ -25,7 +25,11 @@ export function AppShell() {
               <NavLink to="/cards">Cards</NavLink>
               <NavLink to="/budgets">Budgets</NavLink>
               <NotificationsNavLink />
+              <NavLink to="/analytics">Analytics</NavLink>
+              <NavLink to="/search">Search</NavLink>
               <NavLink to="/categories">Categories</NavLink>
+              <NavLink to="/settings">Settings</NavLink>
+              <NavLink to="/support">Support</NavLink>
               <NavLink to="/profile">{user?.displayName}</NavLink>
               <NavLink to="/help">Help</NavLink>
               <button

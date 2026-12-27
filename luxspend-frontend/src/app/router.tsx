@@ -19,6 +19,10 @@ const CardsPage = lazy(() => import('../features/core/pages/CardsPage').then((mo
 const BudgetsPage = lazy(() => import('../features/core/pages/BudgetsPage').then((module) => ({ default: module.BudgetsPage })))
 const NotificationsPage = lazy(() => import('../features/core/pages/NotificationsPage').then((module) => ({ default: module.NotificationsPage })))
 const HelpPage = lazy(() => import('../features/help/HelpPage').then((module) => ({ default: module.HelpPage })))
+const AnalyticsPage = lazy(() => import('../features/core/pages/AnalyticsPage').then((module) => ({ default: module.AnalyticsPage })))
+const GlobalSearchPage = lazy(() => import('../features/core/pages/GlobalSearchPage').then((module) => ({ default: module.GlobalSearchPage })))
+const SettingsPage = lazy(() => import('../features/core/pages/SettingsPage').then((module) => ({ default: module.SettingsPage })))
+const SupportPage = lazy(() => import('../features/core/pages/SupportPage').then((module) => ({ default: module.SupportPage })))
 
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
@@ -58,6 +62,10 @@ export function AppRoutes() {
             <Route path="cards" element={<CardsPage />} />
             <Route path="budgets" element={<BudgetsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="analytics" element={<AnalyticsPage />} />
+            <Route path="search" element={<GlobalSearchPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="support" element={<SupportPage />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>
           <Route element={<PublicOnlyRoute />}>

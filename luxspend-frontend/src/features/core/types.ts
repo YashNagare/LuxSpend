@@ -178,6 +178,9 @@ export interface BillPaymentResponse {
 }
 
 export type CardType = 'DEBIT' | 'CREDIT'
+export type ThemePreference = 'LIGHT' | 'DARK' | 'SYSTEM'
+export type DateFormatPreference = 'ISO' | 'DAY_MONTH_YEAR' | 'MONTH_DAY_YEAR'
+export type SupportTicketStatus = 'OPEN' | 'CLOSED'
 
 export interface Card {
   id: string
@@ -286,4 +289,109 @@ export interface DashboardSummary {
     destinationAccountId: string | null
     createdAt: string
   }>
+}
+
+export interface AnalyticsOverview {
+  from: string
+  to: string
+  currency: 'INR'
+  income: string
+  expenses: string
+  netSavings: string
+  previousFrom: string
+  previousTo: string
+  previousIncome: string
+  previousExpenses: string
+  incomeChangePercent: string | null
+  expenseChangePercent: string | null
+}
+
+export interface CategoryBreakdownItem {
+  categoryId: string
+  name: string
+  type: TransactionType
+  amount: string
+}
+
+export interface AccountBreakdownItem {
+  accountId: string
+  name: string
+  type: TransactionType
+  amount: string
+}
+
+export interface PaymentModeBreakdownItem {
+  paymentMode: PaymentMode
+  type: TransactionType
+  amount: string
+}
+
+export interface MerchantBreakdownItem {
+  merchant: string
+  amount: string
+  transactionCount: number
+}
+
+export interface CashFlowMonth {
+  monthStart: string
+  income: string
+  expenses: string
+  netSavings: string
+}
+
+export interface CashFlow {
+  from: string
+  to: string
+  currency: 'INR'
+  months: CashFlowMonth[]
+}
+
+export interface Insight {
+  code: string
+  title: string
+  description: string
+  amount: string | null
+  percent: string | null
+}
+
+export type SearchResourceType =
+  | 'TRANSACTION'
+  | 'ACCOUNT'
+  | 'CATEGORY'
+  | 'INVESTMENT'
+  | 'GOAL'
+  | 'SUBSCRIPTION'
+  | 'CARD'
+
+export interface SearchResult {
+  resourceType: SearchResourceType
+  id: string
+  title: string
+  context: string | null
+  date: string | null
+}
+
+export interface UserSettings {
+  theme: ThemePreference
+  dateFormat: DateFormatPreference
+  defaultAccountId: string | null
+  defaultPaymentMode: PaymentMode | null
+  currency: 'INR'
+  timezone: string
+}
+
+export interface UserSettingsInput {
+  theme: ThemePreference
+  dateFormat: DateFormatPreference
+  defaultAccountId: string | null
+  defaultPaymentMode: PaymentMode | null
+}
+
+export interface SupportTicket {
+  id: string
+  subject: string
+  message: string
+  status: SupportTicketStatus
+  createdAt: string
+  updatedAt: string
 }

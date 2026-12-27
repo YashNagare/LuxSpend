@@ -23,6 +23,17 @@ import type {
   PageResponse,
   Transaction,
   Transfer,
+  AnalyticsOverview,
+  CategoryBreakdownItem,
+  AccountBreakdownItem,
+  PaymentModeBreakdownItem,
+  MerchantBreakdownItem,
+  CashFlow,
+  Insight,
+  SearchResult,
+  UserSettings,
+  UserSettingsInput,
+  SupportTicket,
 } from './types'
 
 export interface AccountInput {
@@ -300,4 +311,58 @@ export const coreApi = {
   markAllNotificationsRead: () =>
     apiClient.post<void>('/notifications/read-all'),
   dismissNotification: (id: string) => apiClient.delete(`/notifications/${id}`),
+  analyticsOverview: (from: string, to: string) =>
+    apiClient
+      .get<AnalyticsOverview>('/analytics/overview', { params: { from, to } })
+      .then((r) => r.data),
+  analyticsCategories: (from: string, to: string, type: 'INCOME' | 'EXPENSE' = 'EXPENSE', page = 0, size = 20) =>
+    apiClient
+      .get<PageResponse<CategoryBreakdownItem>>('/analytics/categories', {
+        params: { from, to, type, page, size },
+      })
+      .then((r) => r.data),
+  analyticsCashFlow: (from: string, to: string) =>
+    apiClient
+      .get<CashFlow>('/analytics/cash-flow', { params: { from, to } })
+      .then((r) => r.data),
+  analyticsAccounts: (from: string, to: string, page = 0, size = 20) =>
+    apiClient
+      .get<PageResponse<AccountBreakdownItem>>('/analytics/accounts', {
+        params: { from, to, page, size },
+      })
+      .then((r) => r.data),
+  analyticsPaymentModes: (from: string, to: string, page = 0, size = 20) =>
+    apiClient
+      .get<PageResponse<PaymentModeBreakdownItem>>('/analytics/payment-modes', {
+        params: { from, to, page, size },
+      })
+      .then((r) => r.data),
+  analyticsMerchants: (from: string, to: string, page = 0, size = 20) =>
+    apiClient
+      .get<PageResponse<MerchantBreakdownItem>>('/analytics/merchants', {
+        params: { from, to, page, size },
+      })
+      .then((r) => r.data),
+  insights: (from: string, to: string) =>
+    apiClient
+      .get<Insight[]>('/insights', { params: { from, to } })
+      .then((r) => r.data),
+  search: (q: string, page = 0, size = 20) =>
+    apiClient
+      .get<PageResponse<SearchResult>>('/search', { params: { q, page, size } })
+      .then((r) => r.data),
+  settings: () =>
+    apiClient.get<UserSettings>('/settings').then((r) => r.data),
+  updateSettings: (input: UserSettingsInput) =>
+    apiClient.put<UserSettings>('/settings', input).then((r) => r.data),
+  supportTickets: (page = 0, size = 20) =>
+    apiClient
+      .get<PageResponse<SupportTicket>>('/support/tickets', { params: { page, size } })
+      .then((r) => r.data),
+  supportTicket: (id: string) =>
+    apiClient.get<SupportTicket>(`/support/tickets/${id}`).then((r) => r.data),
+  createSupportTicket: (input: { subject: string; message: string }) =>
+    apiClient.post<SupportTicket>('/support/tickets', input).then((r) => r.data),
+  closeSupportTicket: (id: string) =>
+    apiClient.post<void>(`/support/tickets/${id}/close`),
 }

@@ -77,10 +77,10 @@ filters. This is not yet cross-module global search; no global search API is
 implemented in the backend. The Help & FAQ page documents current tracking
 semantics and makes clear that support tickets are not yet available.
 
-Analytics, rule-based insights, full global search, preference settings, and
-support ticket submission are not integrated because the backend does not yet
-implement those APIs. The frontend does not substitute mock data or calculate
-canonical analytics from paginated transactions.
+Analytics and insights are rendered from backend aggregate APIs. Global search
+is user-scoped and follows backend resource links. Settings are persisted through
+the backend; support tickets can be created and closed. The frontend does not
+substitute mock data or calculate canonical analytics from paginated transactions.
 
 ## Phase 5 — Quality and production readiness
 

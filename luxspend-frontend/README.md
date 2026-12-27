@@ -1,108 +1,81 @@
-# LuxSpend Frontend
+<div align="center">
 
-React and TypeScript frontend for the LuxSpend application.
+# ✦ LuxSpend / Frontend
 
-## Phase 0
+### A clear, responsive interface for your financial world.
 
-The current implementation provides:
+React and TypeScript client for the LuxSpend personal finance platform.
 
-- React application entry point
-- React Router route shell
-- TanStack Query provider
-- Environment-based Axios API client
-- Responsive global application styles
-- Foundation and not-found pages
-- Vitest and React Testing Library setup
+[![Frontend CI](https://github.com/YashNagare/LuxSpend/actions/workflows/frontend.yml/badge.svg)](https://github.com/YashNagare/LuxSpend/actions/workflows/frontend.yml)
+![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
 
-Authentication and finance features are intentionally deferred to later phases.
+[Features](#-experience) · [Quick start](#-launch-the-interface) · [Validation](#-quality-checks)
 
-## Phase 1
+</div>
 
-The current authentication shell provides registration, login, refresh/logout,
-protected routes, current-user loading, and profile display-name updates.
-Access tokens remain in memory; refresh credentials are HttpOnly backend cookies.
+---
 
-## Phase 2
+## ◈ Experience
 
-The core tracker now includes dashboard summaries, account management,
-category management, and income/expense transaction CRUD. Transaction results
-are searchable and filterable by type, date, account, category, payment mode,
-and amount. Forms use server-authoritative validation and mutations refresh
-affected account, transaction, and dashboard queries.
+The interface is built around backend-owned financial data and focused workflows:
 
-## Phase 3 — Transfers
+| Workspace | What you can do |
+|:--|:--|
+| **Overview** | See dashboard summaries and recent activity |
+| **Transactions** | Search, filter, manage income and expenses, and export filtered results to CSV |
+| **Accounts & categories** | Manage the building blocks of your financial activity |
+| **Transfers** | Record transfers between active accounts with safe retry behavior |
+| **Investments** | Track manual INR positions, valuations, and archived history |
+| **Goals** | Manage progress and dated contributions or withdrawals |
+| **Subscriptions & bills** | Maintain recurring services, due bills, and payments |
+| **Cards & budgets** | Track safe card metadata and informational monthly budgets |
+| **Notifications** | Review backend-generated bill and card reminders |
+| **Insights & settings** | Explore analytics, user-scoped search, persisted preferences, and support tickets |
 
-The Transfers page supports creating, editing, listing, and archiving transfers
-between two active accounts. New transfer submissions include an
-`Idempotency-Key`; the key is retained when retrying the same unchanged form
-after a request failure and refreshed after a successful submission or when
-the request values change. Transfer mutations refresh transfer history,
-account balances, and dashboard summary data.
+Authentication, protected routes, current-user loading, and profile display-name updates are integrated with the backend. The Help & FAQ page describes current tracking behavior; support workflows do not include staff/admin tools.
 
-The Investments page supports manual INR positions, backend portfolio and
-asset-type summaries, editable position metadata, archived-position history,
-and dated valuation snapshots. It displays backend calculations and does not
-modify account balances or ordinary expense totals.
+## ◈ Built to work with the API
 
-The Goals page supports progress goals, editing and archiving, and append-only
-dated contributions or withdrawals with paginated history. Contribution
-requests include an idempotency key; the backend remains authoritative for
-event-date withdrawal balances and goal completion.
+- Feature routes load on demand and include an application-level rendering fallback and keyboard-accessible skip link.
+- TanStack Query manages server state; the shared Axios client reads its API origin from `VITE_API_BASE_URL`.
+- Access tokens stay in memory. Refresh credentials are held in HttpOnly backend cookies.
+- Mutations refresh affected server queries. The backend remains authoritative for balances, validations, analytics, reminders, and lifecycle rules.
+- Card forms never request full card numbers, CVV, or PIN.
 
-The Subscriptions & bills page manages recurring subscriptions and due bill
-occurrences, including pause/resume/cancel lifecycle actions and bill payments.
-Bill payment reuses the backend's request-hash idempotency and atomically creates
-the linked expense; bill date status and recurrence remain backend-authoritative.
+## ◈ Launch the interface
 
-The Cards page stores metadata only, supports debit and credit fields according
-to the backend contract, displays backend-calculated due dates and utilization,
-and archives cards rather than deleting them. Full card numbers, CVV, and PIN
-are never requested.
-
-The Budgets page manages one active informational budget per calendar month,
-including optional expense-category allocations. It displays backend spending,
-remaining balances, and utilization; overspending never blocks expense entry.
-
-## Phase 4 — Notifications
-
-The Notifications page displays backend-generated bill and card due reminders,
-with unread counts, type filtering, pagination, mark-read actions, and dismissal.
-Reminder creation and scheduling remain backend-controlled; the frontend does
-not synthesize notifications.
-
-The Transactions page also provides a backend-powered search slice for
-descriptions and merchants, with the supported transaction filters and
-pagination. Its CSV export includes every page matching the currently applied
-filters. This is not yet cross-module global search; no global search API is
-implemented in the backend. The Help & FAQ page documents current tracking
-semantics and makes clear that support tickets are not yet available.
-
-Analytics and insights are rendered from backend aggregate APIs. Global search
-is user-scoped and follows backend resource links. Settings are persisted through
-the backend; support tickets can be created and closed. The frontend does not
-substitute mock data or calculate canonical analytics from paginated transactions.
-
-## Phase 5 — Quality and production readiness
-
-Feature routes are loaded on demand, with an application-level rendering
-fallback and a keyboard-accessible skip link. GitHub Actions runs frontend
-lint, tests, and a production build for frontend changes and pull requests.
-
-## Setup
+Requirements: Node.js 22 (the version used by frontend CI) and a running LuxSpend backend.
 
 ```powershell
-npm install
+npm ci
 Copy-Item .env.example .env
 npm run dev
 ```
 
-The default API origin is `http://localhost:8080/api/v1`. Override it with
-`VITE_API_BASE_URL` in `.env`.
+The default API origin is `http://localhost:8080/api/v1`. To use another backend, set `VITE_API_BASE_URL` in `.env`. The backend must allow the frontend origin and be configured for the matching local cookie behavior.
 
-## Validation
+## ◈ Quality checks
 
 ```powershell
 npm run lint
 npm run test
 npm run build
 ```
+
+| Command | Result |
+|:--|:--|
+| `npm run lint` | Checks frontend code with Oxlint |
+| `npm run test` | Runs the Vitest and React Testing Library suite |
+| `npm run build` | Type-checks and creates the production Vite build |
+| `npm run dev` | Starts the local Vite development server |
+
+GitHub Actions runs lint, tests, and a production build for frontend changes and pull requests.
+
+## ◈ Related docs
+
+- [Repository overview](../README.md)
+- [Backend setup and API behavior](../luxspend-backend/README.md)
+- [Product requirements](../docs/product-requirements.md)
+- [Architecture](../docs/architecture.md)

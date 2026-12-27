@@ -1,59 +1,106 @@
-# LuxSpend
+<div align="center">
 
-LuxSpend is a planned personal finance management application. This repository is organized as a single Git repository containing separate backend and frontend applications:
+# ✦ LuxSpend
 
-```text
-LuxSpend/
-├── luxspend-backend/       # Java 21, Spring Boot 4.x, Maven
-├── luxspend-frontend/      # React, TypeScript, npm
-├── docs/                   # Product, architecture, data, API, and delivery docs
-├── .github/                # Optional CI workflows and repository templates
-├── .gitignore
-└── README.md
+### Your financial life, brought into focus.
+
+An evolving personal finance workspace for tracking money with clarity — from everyday spending to long-term goals.
+
+[![Backend CI](https://github.com/YashNagare/LuxSpend/actions/workflows/backend.yml/badge.svg)](https://github.com/YashNagare/LuxSpend/actions/workflows/backend.yml)
+[![Frontend CI](https://github.com/YashNagare/LuxSpend/actions/workflows/frontend.yml/badge.svg)](https://github.com/YashNagare/LuxSpend/actions/workflows/frontend.yml)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.0-6DB33F?logo=springboot&logoColor=white)
+![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
+
+[Explore the product](#-the-product) · [Run locally](#-get-started) · [Read the docs](#-project-docs)
+
+</div>
+
+---
+
+## ◈ The product
+
+LuxSpend is a multi-user personal finance application built around a simple idea: a useful picture of your finances starts with data you can trust. It brings accounts, transactions, budgets, goals, subscriptions, and more into one connected workspace.
+
+| Track | Understand | Stay on top of |
+|:--|:--|:--|
+| Accounts, income, expenses & transfers | Dashboards, analytics & insights | Bills, card due dates & reminders |
+| Investments & valuation history | Search & transaction exports | Budgets, goals & contributions |
+
+**This is an active project.** The backend and frontend already implement the capabilities described below; bank connections, live investment pricing, email/push notifications, and other integrations are not implied.
+
+## ◈ How it fits together
+
+```mermaid
+flowchart LR
+    Browser["React + TypeScript<br/>LuxSpend UI"] -->|"REST / JSON · access token · CSRF"| API["Spring Boot API<br/>/api/v1"]
+    API --> DB[("PostgreSQL<br/>Flyway-managed schema")]
+    API --> Jobs["Scheduled reminders<br/>and bill occurrences"]
 ```
 
-The backend now includes PostgreSQL/Flyway foundations, authentication/profile APIs, user-owned accounts/categories, income/expense transactions, transfers, an aggregate dashboard summary, manually tracked investments with valuation history, safe card metadata and due-date tracking, in-app bill/card notifications, goals with contribution history, monthly budgets, and recurring subscriptions with bill occurrences. The frontend and remaining finance capabilities are planned; the dashboard reference image is not evidence that those features have already been implemented.
+The backend is a modular monolith. It owns authentication, financial rules, persisted data, and aggregate calculations; the frontend presents those APIs and does not invent canonical financial totals.
 
-## Documentation
+## ◈ Built for clarity
 
-- [Product and functional requirements](docs/product-requirements.md)
-- [Architecture and repository structure](docs/architecture.md)
-- [Data model and financial rules](docs/data-model.md)
-- [REST API outline](docs/api-design.md)
-- [Delivery roadmap and quality plan](docs/roadmap.md)
-- [LuxSpend Backend Developer custom agent](.github/agents/luxspend-backend.agent.md)
-- [LuxSpend Frontend Developer custom agent](.github/agents/luxspend-frontend.agent.md)
+- **A connected money tracker** — accounts, transactions, transfers, budgets, and monthly views.
+- **More than day-to-day spending** — manually tracked investments, goals, recurring subscriptions, and bill occurrences.
+- **Actionable visibility** — dashboard summaries, period analytics, deterministic insights, search, CSV export, and in-app reminders.
+- **Security-conscious by design** — user-scoped APIs, short-lived access tokens, rotating HttpOnly refresh cookies, and CSRF protection for state-changing requests.
+- **Deliberate boundaries** — INR-only account and ledger activity; no bank syncing, live market data, or storage of full card details.
 
-## Recommended product direction
+## ◈ Get started
 
-Build a secure, multi-user personal finance manager as a **modular monolith** with a REST API. Start with authentication, accounts, categories, income and expenses, then build dashboard summaries from persisted transactions. Investments, cards, reporting, notifications, and advanced insights can follow in staged releases.
+### 1. Start the backend
 
-## Technology
-
-| Area | Planned technology |
-|---|---|
-| Backend | Java 21, Spring Boot 4.x, Spring Security, Spring Data JPA, Hibernate |
-| Database | PostgreSQL, Flyway migrations |
-| Frontend | React, TypeScript, React Router |
-| Frontend data and forms | TanStack Query, Axios, React Hook Form, Zod |
-| Charts and styling | Recharts; Tailwind CSS (recommended) |
-| API documentation | OpenAPI / Swagger |
-| Testing | JUnit, Mockito, Spring integration tests, Testcontainers, Vitest, React Testing Library |
-| Build and automation | Maven, npm, GitHub Actions (recommended) |
-
-Confirm library versions against Spring Boot 4.x compatibility before adding dependencies.
-
-## Local development
-
-Backend:
-
-```shell
+```powershell
 cd luxspend-backend
+Copy-Item .env.example .env
+```
+
+Set a local `POSTGRES_PASSWORD` in `.env`, then start PostgreSQL:
+
+```powershell
+docker compose up -d
+```
+
+Set the application environment variables and start Spring Boot. The backend README has the full PowerShell setup for the database connection, a random JWT signing secret, and the frontend origin.
+
+```powershell
 mvn spring-boot:run
 ```
 
-Start PostgreSQL with `luxspend-backend/compose.yaml`, configure database and JWT environment variables, then run `mvn spring-boot:run` from `luxspend-backend/`. See the [backend README](luxspend-backend/README.md) for setup details. The first dashboard summary is available at `GET /api/v1/dashboard/summary`; the frontend and additional dashboard widgets remain planned work.
+### 2. Start the frontend
 
-## Scope note
+In a second terminal:
 
-The reference dashboard shows example account, expense, investment, goal, subscription, category, notification, and recent transaction summaries. It does not establish that authentication, persistence, transaction CRUD, bank integrations, live market pricing, notification delivery, or exports exist. The documents distinguish the visible concept from recommended product scope.
+```powershell
+cd luxspend-frontend
+npm ci
+Copy-Item .env.example .env
+npm run dev
+```
+
+The UI is served by Vite, and the default API base URL is `http://localhost:8080/api/v1`. Configure the backend to trust the frontend origin and keep cookie settings appropriate for local development.
+
+> **Security:** local example settings are for development only. Never reuse example credentials or local secrets in a deployed environment.
+
+## ◈ Project docs
+
+| Guide | What you'll find |
+|:--|:--|
+| [Product requirements](docs/product-requirements.md) | Product goals, users, and functional scope |
+| [Architecture](docs/architecture.md) | Application boundaries and repository structure |
+| [Data model](docs/data-model.md) | Financial entities, ownership, and domain rules |
+| [API design](docs/api-design.md) | REST resource and endpoint outline |
+| [Roadmap](docs/roadmap.md) | Delivery stages and quality strategy |
+| [Frontend guide](luxspend-frontend/README.md) | UI capabilities, setup, and validation |
+| [Backend guide](luxspend-backend/README.md) | API setup, security, and financial semantics |
+
+---
+
+<div align="center">
+
+<sub>Designed to make the numbers clearer — and the next decision easier.</sub>
+
+</div>

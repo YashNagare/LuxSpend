@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,6 +38,39 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SubscriptionServiceTest {
+
+    @Test
+    void dashboardSummaryNormalizesActiveSubscriptionCostByFrequency() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                billRepository,
+                mock(UserRepository.class),
+                mock(TransactionService.class),
+                mock(NotificationService.class)
+        );
+        UUID userId = java.util.UUID.randomUUID();
+        List<SubscriptionRepository.FrequencyAmountTotal> amounts = List.of(
+                frequencyTotal(BillingFrequency.DAILY, "12.00"),
+                frequencyTotal(BillingFrequency.WEEKLY, "12.00"),
+                frequencyTotal(BillingFrequency.MONTHLY, "25.00"),
+                frequencyTotal(BillingFrequency.QUARTERLY, "30.00"),
+                frequencyTotal(BillingFrequency.HALF_YEARLY, "60.00"),
+                frequencyTotal(BillingFrequency.YEARLY, "120.00")
+        );
+        when(subscriptionRepository.countByUser_IdAndStatusAndArchivedAtIsNull(
+                userId,
+                SubscriptionStatus.ACTIVE
+        )).thenReturn(6L);
+        when(subscriptionRepository.findAmountsByFrequency(userId, SubscriptionStatus.ACTIVE)).thenReturn(amounts);
+
+        var summary = service.dashboardSummary(userId);
+
+        assertEquals(6L, summary.activeCount());
+        assertEquals(new BigDecimal("472.00"), summary.estimatedMonthlyCost());
+        assertTrue(summary.upcomingBills().isEmpty());
+    }
 
     @Test
     void scheduledGenerationCatchesUpAndIsSafeToRerun() {
@@ -96,6 +130,17 @@ class SubscriptionServiceTest {
         );
         assertEquals(LocalDate.of(2025, 4, 30), subscription.getNextDueDate());
         verify(subscriptionRepository, org.mockito.Mockito.times(2)).save(subscription);
+    }
+
+    private static SubscriptionRepository.FrequencyAmountTotal frequencyTotal(
+            BillingFrequency frequency,
+            String amount
+    ) {
+        SubscriptionRepository.FrequencyAmountTotal total =
+                mock(SubscriptionRepository.FrequencyAmountTotal.class);
+        when(total.getFrequency()).thenReturn(frequency);
+        when(total.getAmount()).thenReturn(new BigDecimal(amount));
+        return total;
     }
 
     @Test

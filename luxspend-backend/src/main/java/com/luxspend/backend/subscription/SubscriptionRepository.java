@@ -19,6 +19,21 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
 
     Page<Subscription> findAllByUser_Id(UUID userId, Pageable pageable);
 
+    long countByUser_IdAndStatusAndArchivedAtIsNull(UUID userId, SubscriptionStatus status);
+
+    @Query("""
+            select subscription.frequency as frequency, sum(subscription.amount) as amount
+            from Subscription subscription
+            where subscription.user.id = :userId
+              and subscription.status = :status
+              and subscription.archivedAt is null
+            group by subscription.frequency
+            """)
+    List<FrequencyAmountTotal> findAmountsByFrequency(
+            @Param("userId") UUID userId,
+            @Param("status") SubscriptionStatus status
+    );
+
     Optional<Subscription> findByIdAndUser_IdAndArchivedAtIsNull(UUID subscriptionId, UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -40,4 +55,10 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
 
     @Query("select s.id from Subscription s where s.status = :status and s.archivedAt is null")
     List<UUID> findIdsByStatusAndArchivedAtIsNull(@Param("status") SubscriptionStatus status);
+
+    interface FrequencyAmountTotal {
+        BillingFrequency getFrequency();
+
+        java.math.BigDecimal getAmount();
+    }
 }

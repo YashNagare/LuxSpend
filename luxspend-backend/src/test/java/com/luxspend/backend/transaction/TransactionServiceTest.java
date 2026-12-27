@@ -1,9 +1,11 @@
 package com.luxspend.backend.transaction;
 
 import com.luxspend.backend.account.Account;
+import com.luxspend.backend.account.AccountLedgerEntry;
 import com.luxspend.backend.account.AccountLedgerRepository;
 import com.luxspend.backend.account.AccountRepository;
 import com.luxspend.backend.account.AccountType;
+import com.luxspend.backend.account.LedgerDirection;
 import com.luxspend.backend.category.Category;
 import com.luxspend.backend.category.CategoryRepository;
 import com.luxspend.backend.category.CategoryType;
@@ -14,6 +16,7 @@ import com.luxspend.backend.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,6 +26,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -183,6 +188,95 @@ class TransactionServiceTest {
                 transaction.getId(),
                 owner.getId()
         );
+    }
+
+    @Test
+    void creatingExpenseWritesMatchingDebitLedgerEntry() {
+        TransactionRepository transactionRepository = mock(TransactionRepository.class);
+        AccountLedgerRepository accountLedgerRepository = mock(AccountLedgerRepository.class);
+        AccountRepository accountRepository = mock(AccountRepository.class);
+        CategoryRepository categoryRepository = mock(CategoryRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        TransactionService service = new TransactionService(
+                transactionRepository,
+                accountLedgerRepository,
+                accountRepository,
+                categoryRepository,
+                userRepository,
+                billRepository
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        Account account = new Account(owner, "Bank", AccountType.BANK, null, BigDecimal.ZERO);
+        Category category = new Category(owner, "Food", CategoryType.EXPENSE, null);
+        LocalDate date = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
+        when(accountRepository.findByIdAndUser_Id(account.getId(), owner.getId())).thenReturn(Optional.of(account));
+        when(categoryRepository.findByIdAndUser_Id(category.getId(), owner.getId()))
+                .thenReturn(Optional.of(category));
+        when(transactionRepository.saveAndFlush(any(FinancialTransaction.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.create(owner.getId(), request(date, account.getId(), category.getId()));
+
+        ArgumentCaptor<AccountLedgerEntry> ledgerEntry = ArgumentCaptor.forClass(AccountLedgerEntry.class);
+        verify(accountLedgerRepository).save(ledgerEntry.capture());
+        assertEquals(response.id(), ledgerEntry.getValue().getTransaction().getId());
+        assertEquals(LedgerDirection.DEBIT, ledgerEntry.getValue().getDirection());
+        assertEquals(new BigDecimal("10.00"), ledgerEntry.getValue().getAmount());
+        assertEquals(date, ledgerEntry.getValue().getEntryDate());
+    }
+
+    @Test
+    void archivingTransactionAlsoArchivesItsLedgerEntry() {
+        TransactionRepository transactionRepository = mock(TransactionRepository.class);
+        AccountLedgerRepository accountLedgerRepository = mock(AccountLedgerRepository.class);
+        AccountRepository accountRepository = mock(AccountRepository.class);
+        CategoryRepository categoryRepository = mock(CategoryRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        TransactionService service = new TransactionService(
+                transactionRepository,
+                accountLedgerRepository,
+                accountRepository,
+                categoryRepository,
+                userRepository,
+                billRepository
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        Account account = new Account(owner, "Bank", AccountType.BANK, null, BigDecimal.ZERO);
+        Category category = new Category(owner, "Food", CategoryType.EXPENSE, null);
+        FinancialTransaction transaction = new FinancialTransaction(
+                owner,
+                account,
+                category,
+                TransactionType.EXPENSE,
+                new BigDecimal("10.00"),
+                "Lunch",
+                null,
+                LocalDate.now(ZoneId.of("Asia/Kolkata")),
+                PaymentMode.UPI,
+                null
+        );
+        AccountLedgerEntry ledgerEntry = AccountLedgerEntry.forTransaction(
+                owner,
+                account,
+                transaction,
+                LedgerDirection.DEBIT,
+                transaction.getAmount(),
+                transaction.getTransactionDate()
+        );
+        when(transactionRepository.findByIdAndUser_IdAndArchivedAtIsNull(transaction.getId(), owner.getId()))
+                .thenReturn(Optional.of(transaction));
+        when(billRepository.existsByPaymentTransaction_IdAndUser_Id(transaction.getId(), owner.getId()))
+                .thenReturn(false);
+        when(accountLedgerRepository.findByTransaction_IdAndUser_Id(transaction.getId(), owner.getId()))
+                .thenReturn(Optional.of(ledgerEntry));
+
+        service.archive(owner.getId(), transaction.getId());
+
+        assertTrue(transaction.isArchived());
+        assertTrue(ledgerEntry.isArchived());
     }
 
     private static TransactionRequest request(LocalDate date) {

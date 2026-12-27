@@ -1,10 +1,12 @@
 package com.luxspend.backend.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,10 +23,14 @@ import com.luxspend.backend.user.AppUser;
 import com.luxspend.backend.user.UserRepository;
 import com.luxspend.backend.auth.dto.RegisterRequest;
 import com.luxspend.backend.auth.dto.ChangePasswordRequest;
+import com.luxspend.backend.auth.dto.LoginRequest;
+import com.luxspend.backend.auth.dto.UpdateProfileRequest;
 import com.luxspend.backend.category.DefaultCategoryInitializer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 class AuthServiceTest {
 
@@ -194,6 +200,185 @@ class AuthServiceTest {
         assertTrue(service.refresh("replayed-token").isEmpty());
 
         verify(refreshTokenRepository).revokeActiveTokensForSession(sessionId);
+    }
+
+    @Test
+    void loginNormalizesEmailAndCreatesARefreshSession() {
+        AuthTestFixture fixture = fixture();
+        AppUser user = new AppUser("person@example.test", "Person", "password-hash");
+        Instant now = Instant.parse("2026-12-21T00:00:00Z");
+        UUID sessionId = UUID.randomUUID();
+        String refreshToken = "new-refresh-token";
+        when(fixture.userRepository().findByEmail("person@example.test")).thenReturn(Optional.of(user));
+        when(fixture.passwordEncoder().matches("correct-password", "password-hash")).thenReturn(true);
+        when(fixture.tokenService().now()).thenReturn(now);
+        when(fixture.tokenService().newSessionId()).thenReturn(sessionId);
+        when(fixture.tokenService().newRefreshToken()).thenReturn(refreshToken);
+        when(fixture.tokenService().createAccessToken(user)).thenReturn("access-token");
+        when(fixture.authProperties().accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+        when(fixture.authProperties().refreshTokenTtl()).thenReturn(Duration.ofDays(30));
+
+        AuthService.IssuedSession issued = fixture.service().login(
+                new LoginRequest(" Person@Example.Test ", "correct-password")
+        );
+
+        assertEquals(refreshToken, issued.refreshToken());
+        assertEquals("access-token", issued.response().accessToken());
+        assertEquals(now.plus(Duration.ofDays(30)), issued.refreshExpiresAt());
+        verify(fixture.refreshTokenRepository()).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void loginUsesTheSameUnauthorizedResponseForUnknownEmailAndWrongPassword() {
+        AuthTestFixture fixture = fixture();
+        AppUser user = new AppUser("person@example.test", "Person", "password-hash");
+        when(fixture.userRepository().findByEmail("unknown@example.test")).thenReturn(Optional.empty());
+        when(fixture.userRepository().findByEmail("person@example.test")).thenReturn(Optional.of(user));
+        when(fixture.passwordEncoder().matches("incorrect-password", "dummy-password-hash")).thenReturn(false);
+        when(fixture.passwordEncoder().matches("incorrect-password", "password-hash")).thenReturn(false);
+
+        ResponseStatusException unknownEmail = assertThrows(
+                ResponseStatusException.class,
+                () -> fixture.service().login(new LoginRequest("unknown@example.test", "incorrect-password"))
+        );
+        ResponseStatusException wrongPassword = assertThrows(
+                ResponseStatusException.class,
+                () -> fixture.service().login(new LoginRequest("person@example.test", "incorrect-password"))
+        );
+
+        assertEquals(HttpStatus.UNAUTHORIZED, unknownEmail.getStatusCode());
+        assertEquals(unknownEmail.getReason(), wrongPassword.getReason());
+        verify(fixture.refreshTokenRepository(), never()).save(any(RefreshToken.class));
+        verify(fixture.tokenService(), never()).newSessionId();
+    }
+
+    @Test
+    void expiredRefreshTokenRevokesItsRemainingSessionTokens() throws Exception {
+        AuthTestFixture fixture = fixture();
+        Instant now = Instant.parse("2026-12-21T00:00:00Z");
+        UUID sessionId = UUID.randomUUID();
+        String expiredToken = "expired-refresh-token";
+        RefreshToken token = new RefreshToken(
+                sessionId,
+                new AppUser("person@example.test", "Person", "password-hash"),
+                hash(expiredToken),
+                now.minusSeconds(1)
+        );
+        when(fixture.tokenService().now()).thenReturn(now);
+        when(fixture.refreshTokenRepository().findByTokenHashForUpdate(hash(expiredToken)))
+                .thenReturn(Optional.of(token));
+
+        assertTrue(fixture.service().refresh(expiredToken).isEmpty());
+
+        verify(fixture.refreshTokenRepository()).revokeActiveTokensForSession(sessionId);
+        verify(fixture.refreshTokenRepository(), never()).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void logoutRevokesTheRefreshTokenSession() throws Exception {
+        AuthTestFixture fixture = fixture();
+        UUID sessionId = UUID.randomUUID();
+        String rawToken = "logout-refresh-token";
+        RefreshToken token = new RefreshToken(
+                sessionId,
+                new AppUser("person@example.test", "Person", "password-hash"),
+                hash(rawToken),
+                Instant.parse("2027-01-20T00:00:00Z")
+        );
+        when(fixture.refreshTokenRepository().findByTokenHashForUpdate(hash(rawToken)))
+                .thenReturn(Optional.of(token));
+
+        fixture.service().logout(rawToken);
+
+        verify(fixture.refreshTokenRepository()).revokeActiveTokensForSession(sessionId);
+    }
+
+    @Test
+    void profileUpdateTrimsDisplayName() {
+        AuthTestFixture fixture = fixture();
+        UUID userId = UUID.randomUUID();
+        AppUser user = new AppUser("person@example.test", "Before", "password-hash");
+        when(fixture.userRepository().findById(userId)).thenReturn(Optional.of(user));
+
+        var response = fixture.service().updateProfile(userId, new UpdateProfileRequest("  Updated Name  "));
+
+        assertEquals("Updated Name", user.getDisplayName());
+        assertEquals("Updated Name", response.displayName());
+    }
+
+    @Test
+    void registrationRejectsAnExistingEmailWithoutCreatingASession() {
+        AuthTestFixture fixture = fixture();
+        when(fixture.userRepository().existsByEmail("person@example.test")).thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> fixture.service().register(new RegisterRequest(
+                        "Person@Example.Test",
+                        "Person",
+                        "a-long-password"
+                ))
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        verify(fixture.userRepository(), never()).saveAndFlush(any(AppUser.class));
+        verify(fixture.refreshTokenRepository(), never()).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void changingPasswordWithAnIncorrectCurrentPasswordDoesNotRevokeSessions() {
+        AuthTestFixture fixture = fixture();
+        UUID userId = UUID.randomUUID();
+        AppUser user = new AppUser("person@example.test", "Person", "password-hash");
+        when(fixture.userRepository().findById(userId)).thenReturn(Optional.of(user));
+        when(fixture.passwordEncoder().matches("incorrect-current", "password-hash")).thenReturn(false);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> fixture.service().changePassword(
+                        userId,
+                        new ChangePasswordRequest("incorrect-current", "a-new-password")
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals("password-hash", user.getPasswordHash());
+        verify(fixture.refreshTokenRepository(), never()).revokeActiveTokensForUser(userId);
+    }
+
+    private static AuthTestFixture fixture() {
+        UserRepository userRepository = mock(UserRepository.class);
+        RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
+        PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+        TokenService tokenService = mock(TokenService.class);
+        AuthProperties authProperties = mock(AuthProperties.class);
+        when(passwordEncoder.encode(anyString())).thenReturn("dummy-password-hash");
+        AuthService service = new AuthService(
+                userRepository,
+                refreshTokenRepository,
+                passwordEncoder,
+                tokenService,
+                authProperties,
+                mock(DefaultCategoryInitializer.class)
+        );
+        return new AuthTestFixture(
+                service,
+                userRepository,
+                refreshTokenRepository,
+                passwordEncoder,
+                tokenService,
+                authProperties
+        );
+    }
+
+    private record AuthTestFixture(
+            AuthService service,
+            UserRepository userRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            PasswordEncoder passwordEncoder,
+            TokenService tokenService,
+            AuthProperties authProperties
+    ) {
     }
 
     private static String hash(String token) throws Exception {

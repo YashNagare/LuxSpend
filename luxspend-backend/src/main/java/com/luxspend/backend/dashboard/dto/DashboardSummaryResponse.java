@@ -8,6 +8,9 @@ import java.util.UUID;
 
 import com.luxspend.backend.account.dto.AccountResponse;
 import com.luxspend.backend.dashboard.DashboardActivityType;
+import com.luxspend.backend.goal.dto.GoalResponse;
+import com.luxspend.backend.investment.dto.InvestmentSummaryResponse;
+import com.luxspend.backend.subscription.dto.SubscriptionDashboardSummary;
 import com.luxspend.backend.transaction.PaymentMode;
 
 public record DashboardSummaryResponse(
@@ -16,8 +19,12 @@ public record DashboardSummaryResponse(
         BigDecimal totalBalance,
         List<AccountResponse> accountBalances,
         ExpenseComparison monthlyExpenses,
+        List<MonthlyExpenseTrendPoint> monthlyExpenseTrend,
         List<CategorySpending> topCategories,
-        List<RecentActivity> recentActivities
+        List<RecentActivity> recentActivities,
+        InvestmentSummaryResponse investmentSummary,
+        List<GoalResponse> goals,
+        SubscriptionDashboardSummary subscriptions
 ) {
 
     public record Period(LocalDate from, LocalDate to) {
@@ -38,6 +45,9 @@ public record DashboardSummaryResponse(
             BigDecimal amount,
             BigDecimal percentage
     ) {
+    }
+
+    public record MonthlyExpenseTrendPoint(LocalDate monthStart, BigDecimal amount) {
     }
 
     public record RecentActivity(

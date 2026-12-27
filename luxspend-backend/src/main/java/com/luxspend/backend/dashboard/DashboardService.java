@@ -5,8 +5,10 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.luxspend.backend.account.AccountService;
@@ -14,15 +16,22 @@ import com.luxspend.backend.account.dto.AccountResponse;
 import com.luxspend.backend.dashboard.dto.DashboardSummaryResponse;
 import com.luxspend.backend.dashboard.dto.DashboardSummaryResponse.CategorySpending;
 import com.luxspend.backend.dashboard.dto.DashboardSummaryResponse.ExpenseComparison;
+import com.luxspend.backend.dashboard.dto.DashboardSummaryResponse.MonthlyExpenseTrendPoint;
 import com.luxspend.backend.dashboard.dto.DashboardSummaryResponse.Period;
 import com.luxspend.backend.dashboard.dto.DashboardSummaryResponse.RecentActivity;
+import com.luxspend.backend.goal.GoalService;
+import com.luxspend.backend.goal.dto.GoalResponse;
+import com.luxspend.backend.investment.InvestmentService;
+import com.luxspend.backend.subscription.SubscriptionService;
 import com.luxspend.backend.transaction.ExpenseCategoryTotal;
 import com.luxspend.backend.transaction.FinancialTransaction;
 import com.luxspend.backend.transaction.TransactionRepository;
 import com.luxspend.backend.transaction.TransactionType;
+import com.luxspend.backend.transaction.dto.PageResponse;
 import com.luxspend.backend.transfer.Transfer;
 import com.luxspend.backend.transfer.TransferRepository;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,15 +46,24 @@ public class DashboardService {
     private final AccountService accountService;
     private final TransactionRepository transactionRepository;
     private final TransferRepository transferRepository;
+    private final InvestmentService investmentService;
+    private final GoalService goalService;
+    private final SubscriptionService subscriptionService;
 
     public DashboardService(
             AccountService accountService,
             TransactionRepository transactionRepository,
-            TransferRepository transferRepository
+            TransferRepository transferRepository,
+            InvestmentService investmentService,
+            GoalService goalService,
+            SubscriptionService subscriptionService
     ) {
         this.accountService = accountService;
         this.transactionRepository = transactionRepository;
         this.transferRepository = transferRepository;
+        this.investmentService = investmentService;
+        this.goalService = goalService;
+        this.subscriptionService = subscriptionService;
     }
 
     @Transactional(readOnly = true)
@@ -87,6 +105,12 @@ public class DashboardService {
                 .map(total -> toCategorySpending(total, currentExpenses))
                 .toList();
 
+        List<MonthlyExpenseTrendPoint> monthlyExpenseTrend = monthlyExpenseTrend(userId, today);
+        PageResponse<GoalResponse> goalPage = goalService.list(
+                userId,
+                false,
+                PageRequest.of(0, 5, Sort.by(Sort.Order.asc("targetDate"), Sort.Order.asc("name")))
+        );
         List<RecentActivity> recentActivities = recentActivities(userId);
         return new DashboardSummaryResponse(
                 currentPeriod,
@@ -94,9 +118,29 @@ public class DashboardService {
                 totalBalance,
                 accountBalances,
                 comparison,
+                monthlyExpenseTrend,
                 topCategories,
-                recentActivities
+                recentActivities,
+                investmentService.summary(userId),
+                goalPage.items(),
+                subscriptionService.dashboardSummary(userId)
         );
+    }
+
+    private List<MonthlyExpenseTrendPoint> monthlyExpenseTrend(UUID userId, LocalDate today) {
+        LocalDate firstMonth = today.minusMonths(5).withDayOfMonth(1);
+        Map<LocalDate, BigDecimal> amountsByMonth = transactionRepository
+                .findMonthlyExpenseTotals(userId, firstMonth, today)
+                .stream()
+                .collect(Collectors.toMap(
+                        TransactionRepository.MonthlyExpenseTotal::getMonthStart,
+                        TransactionRepository.MonthlyExpenseTotal::getAmount,
+                        BigDecimal::add
+                ));
+        return Stream.iterate(firstMonth, month -> month.plusMonths(1))
+                .limit(6)
+                .map(month -> new MonthlyExpenseTrendPoint(month, amountsByMonth.getOrDefault(month, BigDecimal.ZERO)))
+                .toList();
     }
 
     private List<RecentActivity> recentActivities(UUID userId) {

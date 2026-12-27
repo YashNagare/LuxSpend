@@ -2,6 +2,8 @@ package com.luxspend.backend.dashboard;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -20,16 +22,24 @@ import com.luxspend.backend.account.dto.AccountResponse;
 import com.luxspend.backend.category.Category;
 import com.luxspend.backend.category.CategoryType;
 import com.luxspend.backend.dashboard.dto.DashboardSummaryResponse;
+import com.luxspend.backend.goal.GoalService;
+import com.luxspend.backend.goal.dto.GoalResponse;
+import com.luxspend.backend.investment.InvestmentService;
+import com.luxspend.backend.investment.dto.InvestmentSummaryResponse;
+import com.luxspend.backend.subscription.SubscriptionService;
+import com.luxspend.backend.subscription.dto.SubscriptionDashboardSummary;
 import com.luxspend.backend.transaction.ExpenseCategoryTotal;
 import com.luxspend.backend.transaction.FinancialTransaction;
 import com.luxspend.backend.transaction.PaymentMode;
 import com.luxspend.backend.transaction.TransactionRepository;
 import com.luxspend.backend.transaction.TransactionType;
+import com.luxspend.backend.transaction.dto.PageResponse;
 import com.luxspend.backend.transfer.Transfer;
 import com.luxspend.backend.transfer.TransferRepository;
 import com.luxspend.backend.user.AppUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class DashboardServiceTest {
@@ -41,7 +51,17 @@ class DashboardServiceTest {
         AccountService accountService = mock(AccountService.class);
         TransactionRepository transactionRepository = mock(TransactionRepository.class);
         TransferRepository transferRepository = mock(TransferRepository.class);
-        DashboardService service = new DashboardService(accountService, transactionRepository, transferRepository);
+        InvestmentService investmentService = mock(InvestmentService.class);
+        GoalService goalService = mock(GoalService.class);
+        SubscriptionService subscriptionService = mock(SubscriptionService.class);
+        DashboardService service = new DashboardService(
+                accountService,
+                transactionRepository,
+                transferRepository,
+                investmentService,
+                goalService,
+                subscriptionService
+        );
         UUID userId = UUID.randomUUID();
         LocalDate today = LocalDate.now(FINANCIAL_ZONE);
         LocalDate currentFrom = today.withDayOfMonth(1);
@@ -92,6 +112,8 @@ class DashboardServiceTest {
         when(transactionRepository.sumByUserAndTypeAndTransactionDateBetween(
                 userId, TransactionType.EXPENSE, previousFrom, previousTo
         )).thenReturn(BigDecimal.ZERO);
+        LocalDate trendFrom = today.minusMonths(5).withDayOfMonth(1);
+        when(transactionRepository.findMonthlyExpenseTotals(userId, trendFrom, today)).thenReturn(List.of());
         when(transactionRepository.findCategoryTotalsByUserAndTypeAndTransactionDateBetween(
                 eq(userId),
                 eq(TransactionType.EXPENSE),
@@ -108,6 +130,14 @@ class DashboardServiceTest {
         when(transferRepository
                 .findTop5ByUser_IdAndArchivedAtIsNullOrderByTransferDateDescCreatedAtDesc(userId))
                 .thenReturn(List.of(transfer));
+        when(investmentService.summary(userId)).thenReturn(new InvestmentSummaryResponse(
+                "INR", 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, List.of()
+        ));
+        when(goalService.list(eq(userId), eq(false), any(Pageable.class)))
+                .thenReturn(new PageResponse<GoalResponse>(List.of(), 0, 5, 0, 0));
+        when(subscriptionService.dashboardSummary(userId)).thenReturn(
+                new SubscriptionDashboardSummary(0, BigDecimal.ZERO, List.of())
+        );
 
         DashboardSummaryResponse response = service.summary(userId);
 
@@ -120,6 +150,12 @@ class DashboardServiceTest {
                 response.monthlyExpenses().previousPeriod());
         assertEquals(new BigDecimal("30.00"), response.topCategories().getFirst().amount());
         assertEquals(new BigDecimal("30.00"), response.topCategories().getFirst().percentage());
+        assertEquals(6, response.monthlyExpenseTrend().size());
+        assertEquals(today.withDayOfMonth(1), response.monthlyExpenseTrend().getLast().monthStart());
+        assertEquals(BigDecimal.ZERO, response.monthlyExpenseTrend().getLast().amount());
+        assertEquals(BigDecimal.ZERO, response.investmentSummary().currentValue());
+        assertTrue(response.goals().isEmpty());
+        assertEquals(BigDecimal.ZERO, response.subscriptions().estimatedMonthlyCost());
         assertEquals(DashboardActivityType.EXPENSE, response.recentActivities().getFirst().type());
         assertEquals(DashboardActivityType.TRANSFER, response.recentActivities().get(1).type());
         assertEquals(source.getId(), response.recentActivities().get(1).sourceAccountId());
@@ -131,7 +167,17 @@ class DashboardServiceTest {
         AccountService accountService = mock(AccountService.class);
         TransactionRepository transactionRepository = mock(TransactionRepository.class);
         TransferRepository transferRepository = mock(TransferRepository.class);
-        DashboardService service = new DashboardService(accountService, transactionRepository, transferRepository);
+        InvestmentService investmentService = mock(InvestmentService.class);
+        GoalService goalService = mock(GoalService.class);
+        SubscriptionService subscriptionService = mock(SubscriptionService.class);
+        DashboardService service = new DashboardService(
+                accountService,
+                transactionRepository,
+                transferRepository,
+                investmentService,
+                goalService,
+                subscriptionService
+        );
         UUID userId = UUID.randomUUID();
         LocalDate today = LocalDate.now(FINANCIAL_ZONE);
         LocalDate currentFrom = today.withDayOfMonth(1);
@@ -144,6 +190,11 @@ class DashboardServiceTest {
         when(transactionRepository.sumByUserAndTypeAndTransactionDateBetween(
                 userId, TransactionType.EXPENSE, previousFrom, previousTo
         )).thenReturn(new BigDecimal("40.00"));
+        when(transactionRepository.findMonthlyExpenseTotals(
+                userId,
+                today.minusMonths(5).withDayOfMonth(1),
+                today
+        )).thenReturn(List.of());
         when(transactionRepository.findCategoryTotalsByUserAndTypeAndTransactionDateBetween(
                 eq(userId),
                 eq(TransactionType.EXPENSE),
@@ -157,6 +208,14 @@ class DashboardServiceTest {
         when(transferRepository
                 .findTop5ByUser_IdAndArchivedAtIsNullOrderByTransferDateDescCreatedAtDesc(userId))
                 .thenReturn(List.of());
+        when(investmentService.summary(userId)).thenReturn(new InvestmentSummaryResponse(
+                "INR", 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, List.of()
+        ));
+        when(goalService.list(eq(userId), eq(false), any(Pageable.class)))
+                .thenReturn(new PageResponse<GoalResponse>(List.of(), 0, 5, 0, 0));
+        when(subscriptionService.dashboardSummary(userId)).thenReturn(
+                new SubscriptionDashboardSummary(0, BigDecimal.ZERO, List.of())
+        );
 
         DashboardSummaryResponse response = service.summary(userId);
 

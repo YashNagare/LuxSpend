@@ -129,6 +129,117 @@ class TransferServiceTest {
     }
 
     @Test
+    void transferRejectsNonpositiveAmountsBeforeCreatingIdempotencyRecord() {
+        TransferRepository transferRepository = mock(TransferRepository.class);
+        AccountRepository accountRepository = mock(AccountRepository.class);
+        AccountLedgerRepository accountLedgerRepository = mock(AccountLedgerRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        TransferService service = new TransferService(
+                transferRepository,
+                accountRepository,
+                accountLedgerRepository,
+                userRepository,
+                jdbcTemplate
+        );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.create(
+                        UUID.randomUUID(),
+                        "attempt-amount",
+                        new TransferRequest(
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                BigDecimal.ZERO,
+                                LocalDate.now(ZoneId.of("Asia/Kolkata")),
+                                "Transfer"
+                        )
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verifyNoInteractions(jdbcTemplate);
+    }
+
+    @Test
+    void updateKeepsBothLedgerLegsInSyncWithTransfer() {
+        TransferRepository transferRepository = mock(TransferRepository.class);
+        AccountRepository accountRepository = mock(AccountRepository.class);
+        AccountLedgerRepository accountLedgerRepository = mock(AccountLedgerRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        TransferService service = new TransferService(
+                transferRepository,
+                accountRepository,
+                accountLedgerRepository,
+                userRepository,
+                jdbcTemplate
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        Account oldSource = new Account(owner, "Old source", AccountType.BANK, null, BigDecimal.ZERO);
+        Account oldDestination = new Account(owner, "Old destination", AccountType.BANK, null, BigDecimal.ZERO);
+        Account newSource = new Account(owner, "New source", AccountType.BANK, null, BigDecimal.ZERO);
+        Account newDestination = new Account(owner, "New destination", AccountType.CASH, null, BigDecimal.ZERO);
+        Transfer transfer = new Transfer(
+                owner,
+                oldSource,
+                oldDestination,
+                new BigDecimal("10.00"),
+                LocalDate.of(2026, 12, 1),
+                "Old transfer"
+        );
+        List<AccountLedgerEntry> entries = List.of(
+                AccountLedgerEntry.forTransfer(
+                        owner,
+                        oldSource,
+                        transfer,
+                        LedgerDirection.DEBIT,
+                        transfer.getAmount(),
+                        transfer.getTransferDate()
+                ),
+                AccountLedgerEntry.forTransfer(
+                        owner,
+                        oldDestination,
+                        transfer,
+                        LedgerDirection.CREDIT,
+                        transfer.getAmount(),
+                        transfer.getTransferDate()
+                )
+        );
+        TransferRequest update = new TransferRequest(
+                newSource.getId(),
+                newDestination.getId(),
+                new BigDecimal("35.25"),
+                LocalDate.of(2026, 12, 20),
+                "Updated transfer"
+        );
+        when(transferRepository.findByIdAndUser_IdAndArchivedAtIsNull(transfer.getId(), owner.getId()))
+                .thenReturn(Optional.of(transfer));
+        when(accountRepository.findByIdAndUser_Id(newSource.getId(), owner.getId()))
+                .thenReturn(Optional.of(newSource));
+        when(accountRepository.findByIdAndUser_Id(newDestination.getId(), owner.getId()))
+                .thenReturn(Optional.of(newDestination));
+        when(accountLedgerRepository.findAllByTransfer_IdAndUser_Id(transfer.getId(), owner.getId()))
+                .thenReturn(entries);
+
+        var response = service.update(owner.getId(), transfer.getId(), update);
+
+        assertEquals(newSource.getId(), response.sourceAccountId());
+        assertEquals(newDestination.getId(), response.destinationAccountId());
+        assertEquals(update.amount(), response.amount());
+        assertEquals(newSource.getId(), entries.get(0).getAccount().getId());
+        assertEquals(LedgerDirection.DEBIT, entries.get(0).getDirection());
+        assertEquals(newDestination.getId(), entries.get(1).getAccount().getId());
+        assertEquals(LedgerDirection.CREDIT, entries.get(1).getDirection());
+        entries.forEach(entry -> {
+            assertEquals(update.amount(), entry.getAmount());
+            assertEquals(update.transferDate(), entry.getEntryDate());
+        });
+        verify(accountLedgerRepository).saveAll(entries);
+    }
+
+    @Test
     void archivingTransferArchivesBothLedgerEntries() {
         TransferRepository transferRepository = mock(TransferRepository.class);
         AccountRepository accountRepository = mock(AccountRepository.class);

@@ -48,7 +48,9 @@ For browser clients, authentication returns a short-lived access token in the re
 
 Prefer `/dashboard/summary` for the first dashboard render and avoid making many serial calls. Additional endpoints can support individually refreshed widgets.
 
-The initial backend endpoint is `GET /api/v1/dashboard/summary`. It returns active account balances and their consolidated total, month-to-date expense totals compared with the same elapsed dates in the previous month (clamped to that month's last day), up to five current-period expense categories with percentages of total expenses, and the five most recent income, expense, or transfer activities. The default period uses `Asia/Kolkata`. If previous-period expenses are zero, `changePercent` is `null`.
+The initial backend endpoint is `GET /api/v1/dashboard/summary`. It returns active account balances and their consolidated total, month-to-date expense totals compared with the same elapsed dates in the previous month (clamped to that month's last day), a six-month monthly expense trend, up to five current-period expense categories with percentages of total expenses, and the five most recent income, expense, or transfer activities. It also includes the active investment portfolio summary, up to five active goals ordered by target date, and an active subscription summary with up to five upcoming unpaid bills. The default period uses `Asia/Kolkata`. If previous-period expenses are zero, `changePercent` is `null`.
+
+Subscription monthly cost is an estimate normalized from active subscription amounts using 365 days/year and 52 weeks/year; longer frequencies are divided into their equivalent number of months. It is not a prediction of actual bill payments.
 
 ## 4. Transactions
 
@@ -59,7 +61,7 @@ The initial backend endpoint is `GET /api/v1/dashboard/summary`. It returns acti
 | `GET` | `/transactions/{id}` | Read one transaction |
 | `PUT` | `/transactions/{id}` | Replace/update transaction |
 | `DELETE` | `/transactions/{id}` | Archive/delete according to retention rules |
-| `GET` | `/transactions/export?format=csv&...` | Export a filtered statement |
+| `GET` | `/transactions/export?...` | Stream a filtered UTF-8 CSV statement |
 | `POST` | `/transactions/{id}/attachments` | Upload receipt (when enabled) |
 | `DELETE` | `/transactions/{id}/attachments/{attachmentId}` | Remove receipt |
 
@@ -71,14 +73,16 @@ GET /api/v1/transactions?type=EXPENSE&categoryId={uuid}
   &sort=transactionDate,desc
 ```
 
-Supported filters should include type, date range, category, subcategory, account, payment mode, merchant/description query, and minimum/maximum amount. Validate page size and whitelist sort properties.
+Supported filters include type, date range, category (including subcategory IDs), account, payment mode, merchant/description query, and minimum/maximum amount. Validate page size and whitelist sort properties.
+
+CSV export accepts the same filters and `sort` parameter as the list endpoint but ignores pagination, streams all matching active transactions in stable pages, and scopes rows to the authenticated user. Columns include transaction ID, type, date, amount, currency, description, merchant, account/category IDs, payment mode, notes, and creation timestamp. Fields are quoted and formula-like values are escaped for spreadsheet safety. Receipt attachment routes remain planned and are not available until storage and upload limits are selected.
 
 ## 5. Finance modules
 
 | Domain | Example endpoints |
 |---|---|
-| Accounts | `GET/POST /accounts`, `GET/PUT/DELETE /accounts/{id}`, `GET /accounts/{id}/transactions` |
-| Categories | `GET/POST /categories`, `PUT/DELETE /categories/{id}` |
+| Accounts | `GET/POST /accounts`, `GET/PUT/DELETE /accounts/{id}`; use `GET /transactions?accountId={id}` for paginated account history |
+| Categories | `GET/POST /categories`, `PUT/DELETE /categories/{id}`; `parentId` supports same-owner, same-type subcategories |
 | Cards | `GET/POST /cards`, `GET/PUT/DELETE /cards/{id}` |
 | Investments | `GET/POST /investments`, `GET /investments/summary`, `GET/PUT/DELETE /investments/{id}`, `GET/POST /investments/{id}/valuations` |
 | Goals | `GET/POST /goals`, `GET/PUT/DELETE /goals/{id}`, `GET/POST /goals/{id}/contributions` |
@@ -92,11 +96,11 @@ Subscriptions accept `name`, expected `amount`, `frequency` (`DAILY`, `WEEKLY`, 
 
 `PATCH /subscriptions/{id}/status` accepts `ACTIVE`, `PAUSED`, or `CANCELLED`. Pausing archives the future unpaid occurrence; resuming skips paused dates. Cancellation preserves paid/past-due history and archives future unpaid occurrences. Updating an active subscription changes its future unpaid occurrence but not paid/past occurrences.
 
-`POST /bills/{id}/payment` requires `accountId` and `categoryId`; optional `amount` overrides the expected amount, optional `paymentDate` defaults to today and cannot be future-dated, and optional `paymentMode` is copied to the expense. Payment atomically creates one linked `EXPENSE` transaction and debit ledger entry. Identical retries return the original bill/transaction response; different request details for an already-paid bill return `409 Conflict`. Linked payment transactions cannot be edited or archived through the general transaction API, and archiving a paid bill does not archive its expense. In-app reminders are deferred.
+`POST /bills/{id}/payment` requires `accountId` and `categoryId`; optional `amount` overrides the expected amount, optional `paymentDate` defaults to today and cannot be future-dated, and optional `paymentMode` is copied to the expense. Payment atomically creates one linked `EXPENSE` transaction and debit ledger entry. Identical retries return the original bill/transaction response; different request details for an already-paid bill return `409 Conflict`. Linked payment transactions cannot be edited or archived through the general transaction API, and archiving a paid bill does not archive its expense. Daily in-app bill/card due reminders are implemented.
 
 Investments are tracking-only INR positions and do not affect account balances or ordinary expenses. `POST /investments` accepts `assetType`, `name`, `purchaseDate`, positive `investedAmount`, optional positive `units`, `currentValue` (zero or greater), and `valuationDate`. Purchase and valuation dates cannot be future-dated; a valuation cannot predate purchase. `PUT /investments/{id}` updates position metadata and invested amount without rewriting valuation history. `DELETE` archives the position; `includeArchived=true` includes archived positions in the paginated list, and archived valuation history remains readable.
 
-`GET /investments/summary` returns active-position invested/current totals, profit/loss, ROI, and asset-type breakdown. `GET /investments/{id}/valuations` returns paginated dated valuation history. `POST /investments/{id}/valuations` accepts a non-future `valuationDate`, a nonnegative `currentValue`, and optional positive `investedAmount` for the historical cost basis (defaults to the position's current invested amount). A valuation cannot predate purchase. At most one valuation is kept per position/date; posting again for that date replaces its value and cost-basis snapshot. Position and historical snapshot ROI are calculated against their respective invested amounts. `roiPercent` is `null` for an empty portfolio. Investment transactions, dividends/interest, live pricing, and dashboard integration are deferred.
+`GET /investments/summary` returns active-position invested/current totals, profit/loss, ROI, and asset-type breakdown. `GET /investments/{id}/valuations` returns paginated dated valuation history. `POST /investments/{id}/valuations` accepts a non-future `valuationDate`, a nonnegative `currentValue`, and optional positive `investedAmount` for the historical cost basis (defaults to the position's current invested amount). A valuation cannot predate purchase. At most one valuation is kept per position/date; posting again for that date replaces its value and cost-basis snapshot. Position and historical snapshot ROI are calculated against their respective invested amounts. `roiPercent` is `null` for an empty portfolio, and the dashboard includes the active portfolio summary. Investment transactions, dividends/interest, and live pricing are deferred.
 
 Cards use `GET/POST /cards`, `GET/PUT/DELETE /cards/{id}`. Lists are paginated and accept `includeArchived=true`; DELETE archives the record. Requests accept `issuer`, `nickname`, `cardType` (`DEBIT` or `CREDIT`), and optional four-digit `lastFourDigits`. Credit cards require `billingCycleDay` (statement closing day), `dueDayOfMonth`, positive `creditLimit`, and nonnegative `outstandingAmount`; debit cards must omit those credit-only fields. Over-limit outstanding amounts are allowed. Responses calculate the next due date in `Asia/Kolkata`, clamping days 29-31 to month-end while preserving the original configured day, and return utilization percentage for credit cards. Card data does not link to account balances or transactions. Never send or store a full card number, CVV, or PIN. Reminders and card analytics are deferred.
 
@@ -120,6 +124,10 @@ Cards use `GET/POST /cards`, `GET/PUT/DELETE /cards/{id}`. Lists are paginated a
 The initial notification types are `BILL_DUE_SOON`, `BILL_DUE_TODAY`, `CARD_DUE_SOON`, and `CARD_DUE_TODAY`. A daily scheduler creates bill/card reminders three days before and on the due date using `Asia/Kolkata`; credit-card reminders are skipped when the manually tracked outstanding balance is zero. Notifications are deduplicated per user and referenced bill/card. Paying or archiving a bill, changing its future due date, archiving/pausing/cancelling its subscription, clearing a card balance, changing the card due day, or archiving a card dismisses related unread notifications. Read notifications remain in history. `GET /notifications?type=...` paginates and filters active notifications by default; `includeDismissed=true` includes dismissed history. `GET /notifications/unread-count` returns `{ "count": n }`; read-all and dismiss endpoints return `204 No Content`. Overdue, budget, and goal notifications and external delivery are deferred.
 
 Analytics responses should contain aggregates and series, not all source transactions. All endpoints must apply user scope and consistent period/timezone rules.
+
+The initial backend provides the overview, category, monthly cash-flow, account, payment-mode, and merchant endpoints above. Analytics requires an inclusive `from`/`to` range, rejects future end dates, and limits ranges to five years. Comparison windows are the immediately preceding window with the same number of days; percentage change is `null` when the previous total is zero. Breakdown lists are paginated. Merchant analysis is expense-only; cash-flow and other breakdowns include both income and expenses.
+
+`GET /insights?from=...&to=...` currently returns deterministic average-daily-spend, top-expense-category, 20%-or-greater expense increase, and net-savings-rate observations when their source data is available. It does not use AI or infer financial advice.
 
 In the initial implementation, account/category DELETE operations archive records rather than physically deleting them. Account currency is INR-only for Release 1; balances are derived from opening balance and non-archived account ledger entries. Negative opening balances are allowed for bank/other accounts but not cash. Opening balances are editable only before any ledger activity exists. Archiving a parent category also archives all descendants, and a category's type cannot change after transactions reference it.
 
@@ -172,10 +180,17 @@ Goal contribution requests require an `Idempotency-Key` header and a `type` of `
 | `PUT` | `/settings` | Update preferences |
 | `GET/POST` | `/support/tickets` | List/create support requests |
 | `GET` | `/support/tickets/{id}` | View own request |
+| `POST` | `/support/tickets/{id}/close` | Close own request |
 | `GET` | `/reports` | List available/generated reports (later) |
 | `POST` | `/reports` | Request a report export (later) |
 
-Support endpoints must expose only the requesting user's tickets. Staff/admin operations require separate authorization and audit controls.
+Settings currently allow theme, date display format, an optional active default account, and default payment mode. Currency remains INR and timezone remains `Asia/Kolkata` for this release. An unset settings row returns `SYSTEM` theme and ISO date defaults without writing during a read.
+
+Support endpoints expose only the requesting user's tickets. Ticket creation opens a request; the user may list/read/close only their own tickets. Staff replies, assignment, and administrative access are intentionally not exposed until a separately authorized and audited support role is designed.
+
+`GET /api/v1/search?q=...` searches active transactions, accounts, categories, investments, goals, subscriptions, and cards for the authenticated user. Query length is 2-100 characters, results are paginated, and ordering is fixed to newest dated result then title. This is a literal substring search, not PostgreSQL full-text ranking.
+
+The backend also exposes `/actuator/health` and its liveness/readiness probes without authentication for deployment health checks. Health details remain hidden; other actuator endpoints are not exposed.
 
 ## 11. Example dashboard response
 

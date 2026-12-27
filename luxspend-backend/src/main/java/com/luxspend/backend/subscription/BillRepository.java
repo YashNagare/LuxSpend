@@ -26,6 +26,11 @@ public interface BillRepository extends JpaRepository<Bill, UUID>, JpaSpecificat
 
     Optional<Bill> findByIdAndUser_IdAndArchivedAtIsNull(UUID billId, UUID userId);
 
+    List<Bill> findTop5ByUser_IdAndDueDateGreaterThanEqualAndPaymentTransactionIsNullAndArchivedAtIsNullOrderByDueDateAsc(
+            UUID userId,
+            LocalDate dueDate
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select b from Bill b

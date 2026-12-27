@@ -1,5 +1,10 @@
 package com.luxspend.backend.transaction;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,10 +27,12 @@ import com.luxspend.backend.transaction.dto.TransactionResponse;
 import com.luxspend.backend.user.AppUser;
 import com.luxspend.backend.user.UserRepository;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -33,8 +40,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class TransactionService {
 
     private static final Set<String> SORTABLE_FIELDS = Set.of(
-            "transactionDate", "amount", "description", "createdAt", "type"
+            "transactionDate", "amount", "description", "createdAt", "type", "id"
     );
+    private static final int CSV_PAGE_SIZE = 500;
+    private static final String CSV_HEADER =
+            "id,type,transaction_date,amount,currency,description,merchant,account_id,category_id,payment_mode,notes,created_at";
     private static final ZoneId FINANCIAL_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final TransactionRepository transactionRepository;
@@ -82,6 +92,35 @@ public class TransactionService {
                 page.getTotalElements(),
                 page.getTotalPages()
         );
+    }
+
+    public void validateCsvExport(TransactionFilter filter, Sort sort) {
+        validateFilters(filter);
+        validatePageable(PageRequest.of(0, CSV_PAGE_SIZE, stableSort(sort)), CSV_PAGE_SIZE);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void writeCsv(UUID userId, TransactionFilter filter, Sort sort, OutputStream output) throws IOException {
+        validateCsvExport(filter, sort);
+        Sort stableSort = stableSort(sort);
+        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
+        writer.write(CSV_HEADER);
+        writer.write("\r\n");
+
+        int pageNumber = 0;
+        Page<FinancialTransaction> page;
+        do {
+            Pageable pageable = PageRequest.of(pageNumber, CSV_PAGE_SIZE, stableSort);
+            page = transactionRepository.findAll(
+                    TransactionSpecifications.forUser(userId, filter),
+                    pageable
+            );
+            for (FinancialTransaction transaction : page.getContent()) {
+                writeCsvRow(writer, toResponse(transaction));
+            }
+            writer.flush();
+            pageNumber++;
+        } while (page.hasNext());
     }
 
     @Transactional(readOnly = true)
@@ -260,14 +299,73 @@ public class TransactionService {
     }
 
     private static void validatePageable(Pageable pageable) {
-        if (pageable.getPageSize() > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page size must not exceed 100.");
+        validatePageable(pageable, 100);
+    }
+
+    private static void validatePageable(Pageable pageable, int maximumPageSize) {
+        if (pageable.getPageSize() > maximumPageSize) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page size must not exceed " + maximumPageSize + "."
+            );
         }
         for (Sort.Order order : pageable.getSort()) {
             if (!SORTABLE_FIELDS.contains(order.getProperty())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sort field.");
             }
         }
+    }
+
+    private static Sort stableSort(Sort requestedSort) {
+        Sort sort = requestedSort.isUnsorted()
+                ? Sort.by(Sort.Order.desc("transactionDate"), Sort.Order.desc("createdAt"))
+                : requestedSort;
+        return sort.getOrderFor("id") == null ? sort.and(Sort.by(Sort.Order.asc("id"))) : sort;
+    }
+
+    private static void writeCsvRow(BufferedWriter writer, TransactionResponse transaction) throws IOException {
+        String[] fields = {
+                transaction.id().toString(),
+                transaction.type().name(),
+                transaction.transactionDate().toString(),
+                transaction.amount().toPlainString(),
+                transaction.currency(),
+                transaction.description(),
+                transaction.merchant(),
+                transaction.accountId().toString(),
+                transaction.categoryId().toString(),
+                transaction.paymentMode() == null ? null : transaction.paymentMode().name(),
+                transaction.notes(),
+                transaction.createdAt() == null ? null : transaction.createdAt().toString()
+        };
+        for (int index = 0; index < fields.length; index++) {
+            if (index > 0) {
+                writer.write(',');
+            }
+            writer.write(csvField(fields[index]));
+        }
+        writer.write("\r\n");
+    }
+
+    private static String csvField(String value) {
+        if (value == null) {
+            return "\"\"";
+        }
+        if (startsWithFormula(value)) {
+            value = "'" + value;
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
+    private static boolean startsWithFormula(String value) {
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (Character.isWhitespace(character) || Character.isISOControl(character) || character == '\uFEFF') {
+                continue;
+            }
+            return character == '=' || character == '+' || character == '-' || character == '@';
+        }
+        return false;
     }
 
     private static String normalize(String value) {

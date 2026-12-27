@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.luxspend.backend.account.dto.AccountResponse;
 import com.luxspend.backend.account.dto.CreateAccountRequest;
 import com.luxspend.backend.account.dto.UpdateAccountRequest;
 import com.luxspend.backend.user.AppUser;
@@ -132,5 +133,45 @@ class AccountServiceTest {
         );
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void transferDebitAndCreditPreserveConsolidatedBalance() {
+        AccountRepository accountRepository = mock(AccountRepository.class);
+        AccountLedgerRepository accountLedgerRepository = mock(AccountLedgerRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        AccountService service = new AccountService(
+                accountRepository,
+                accountLedgerRepository,
+                userRepository
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        Account source = new Account(owner, "Source", AccountType.BANK, null, new BigDecimal("100.00"));
+        Account destination = new Account(owner, "Destination", AccountType.CASH, null, new BigDecimal("25.00"));
+        AccountActivityTotals sourceActivity = mock(AccountActivityTotals.class);
+        AccountActivityTotals destinationActivity = mock(AccountActivityTotals.class);
+        when(accountRepository.findAllByUser_IdAndArchivedAtIsNullOrderByNameAsc(owner.getId()))
+                .thenReturn(List.of(destination, source));
+        when(accountLedgerRepository.findAccountActivityTotals(owner.getId()))
+                .thenReturn(List.of(sourceActivity, destinationActivity));
+        when(sourceActivity.getAccountId()).thenReturn(source.getId());
+        when(sourceActivity.getDirection()).thenReturn(LedgerDirection.DEBIT);
+        when(sourceActivity.getAmount()).thenReturn(new BigDecimal("30.00"));
+        when(destinationActivity.getAccountId()).thenReturn(destination.getId());
+        when(destinationActivity.getDirection()).thenReturn(LedgerDirection.CREDIT);
+        when(destinationActivity.getAmount()).thenReturn(new BigDecimal("30.00"));
+
+        List<AccountResponse> accounts = service.list(owner.getId(), false);
+
+        BigDecimal consolidatedBalance = accounts.stream()
+                .map(AccountResponse::balance)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(new BigDecimal("70.00"), accounts.stream()
+                .filter(account -> account.id().equals(source.getId()))
+                .findFirst().orElseThrow().balance());
+        assertEquals(new BigDecimal("55.00"), accounts.stream()
+                .filter(account -> account.id().equals(destination.getId()))
+                .findFirst().orElseThrow().balance());
+        assertEquals(new BigDecimal("125.00"), consolidatedBalance);
     }
 }

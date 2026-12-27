@@ -12,7 +12,9 @@ import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 @RestController
 @RequestMapping("/api/v1/transactions")
@@ -60,7 +63,7 @@ public class TransactionController {
             );
         }
         Pageable pageable = PageRequest.of(page, size, parseSort(sort));
-        TransactionFilter filter = new TransactionFilter(
+        TransactionFilter filter = toFilter(
                 type,
                 from,
                 to,
@@ -72,6 +75,41 @@ public class TransactionController {
                 maxAmount
         );
         return transactionService.list(userId(jwt), filter, pageable);
+    }
+
+    @GetMapping(value = "/export", produces = "text/csv")
+    public ResponseEntity<StreamingResponseBody> exportCsv(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) TransactionType type,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) PaymentMode paymentMode,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) BigDecimal minAmount,
+            @RequestParam(required = false) BigDecimal maxAmount,
+            @RequestParam(defaultValue = "transactionDate,desc") String sort
+    ) {
+        TransactionFilter filter = toFilter(
+                type,
+                from,
+                to,
+                categoryId,
+                accountId,
+                paymentMode,
+                q,
+                minAmount,
+                maxAmount
+        );
+        Sort requestedSort = parseSort(sort);
+        transactionService.validateCsvExport(filter, requestedSort);
+        UUID userId = userId(jwt);
+        StreamingResponseBody body = output -> transactionService.writeCsv(userId, filter, requestedSort, output);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"luxspend-transactions.csv\"")
+                .body(body);
     }
 
     @GetMapping("/{transactionId}")
@@ -123,6 +161,30 @@ public class TransactionController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sort direction must be asc or desc.");
         }
         return Sort.by(direction, parts[0]);
+    }
+
+    private static TransactionFilter toFilter(
+            TransactionType type,
+            LocalDate from,
+            LocalDate to,
+            UUID categoryId,
+            UUID accountId,
+            PaymentMode paymentMode,
+            String query,
+            BigDecimal minimumAmount,
+            BigDecimal maximumAmount
+    ) {
+        return new TransactionFilter(
+                type,
+                from,
+                to,
+                categoryId,
+                accountId,
+                paymentMode,
+                query,
+                minimumAmount,
+                maximumAmount
+        );
     }
 
     private static UUID userId(Jwt jwt) {

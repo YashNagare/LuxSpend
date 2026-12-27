@@ -11,7 +11,7 @@ Deliver a reliable expense tracker in increments. Keep features behind coherent 
 - Authentication, profile, and user data isolation.
 - Accounts and categories.
 - Income/expense transactions with CRUD, validation, pagination, filtering, and search.
-- Dashboard summary with account balance, monthly expense comparison, category distribution, and recent transactions (backend summary implemented).
+- Dashboard summary with account balance, monthly expense comparison, six-month trend, category distribution, recent transactions, investment summary, active goals, and subscription summary (backend implemented).
 - Responsive React/TypeScript shell, navigation, transaction forms, and useful loading/error/empty states.
 - Basic automated tests and OpenAPI documentation.
 
@@ -20,26 +20,27 @@ Deliver a reliable expense tracker in increments. Keep features behind coherent 
 ### Release 2 — Broader personal finance
 
 - Transfers with consistent two-account accounting (backend implemented).
-- Investments with manual valuations and performance calculations (backend implemented; investment transactions and dashboard integration remain deferred).
+- Investments with manual valuations and performance calculations (backend implemented, including dashboard summary; investment transactions remain deferred).
 - Goals and contribution history (backend implemented).
-- Subscription/bill recurrence, due tracking, and atomic expense-linked payments (backend implemented); in-app reminders remain future work.
-- Card metadata and due-date tracking (backend implemented; payment linkage, reminders, and analytics remain deferred).
+- Subscription/bill recurrence, due tracking, and atomic expense-linked payments (backend implemented); in-app due reminders are implemented.
+- Card metadata and due-date tracking (backend implemented; due reminders are implemented; payment linkage and card analytics remain deferred).
 - Budgets (backend implemented); threshold alerts remain future work.
 
 **Exit criteria:** recurring and multi-record workflows are idempotent, account/expense semantics are documented, and all user-owned data remains isolated.
 
 ### Release 3 — Insights and reporting
 
-- Analytics APIs and visual reports.
-- Rule-based insights.
-- Global search across modules.
+- Analytics APIs for overview, category/account/payment-mode/merchant breakdowns, and monthly cash flow (initial backend endpoints implemented; subscription/investment trend analysis remains).
+- Rule-based insights for average daily spending, top expense category, significant expense increases, and savings rate (initial backend rules implemented).
+- Global user-scoped substring search across core finance modules (backend implemented; full-text ranking remains optional).
 - CSV exports; PDF report generation if needed.
 - Persisted in-app bill/card due reminders and notification history (backend implemented); preferences and other notification types remain future work.
 - Support tickets and static help center.
 
 ### Release 4 — Production hardening and optional expansion
 
-- Deployment automation, monitoring, backups, retention, and recovery procedures.
+- Backend CI, required environment configuration, and public health/readiness probes (implemented).
+- Deployment automation, metrics, backup/restore rehearsal, retention, and recovery procedures.
 - Performance tuning based on representative data and query plans.
 - Email/push notification delivery if product needs it.
 - Optional PRO entitlements/payment gateway after validating business requirements.
@@ -109,8 +110,7 @@ These are product decisions, not implementation details to silently assume:
 - Browser refresh credentials use an HttpOnly, Secure, SameSite cookie with CSRF protection.
 - Access tokens expire after 15 minutes; refresh tokens rotate and expire 30 days after the session starts.
 - Password changes revoke every active refresh session; existing access tokens remain valid until their 15-minute expiry.
-- New accounts can sign in immediately; email verification is deferred.
-- Password reset functionality is deferred until requested.
+- New accounts can sign in immediately; email verification and password reset are deferred until an email delivery approach is selected.
 
 ### Confirmed accounts and categories decisions
 

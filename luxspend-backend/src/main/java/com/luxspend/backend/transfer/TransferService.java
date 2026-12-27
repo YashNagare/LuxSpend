@@ -221,6 +221,9 @@ public class TransferService {
     }
 
     private static void validateRequest(TransferRequest request) {
+        if (request.amount() == null || request.amount().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer amount must be greater than zero.");
+        }
         if (request.transferDate().isAfter(LocalDate.now(FINANCIAL_ZONE))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer date cannot be in the future.");
         }

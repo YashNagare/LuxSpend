@@ -51,6 +51,7 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
@@ -66,7 +67,16 @@ public class SecurityConfiguration {
             @Value("${app.security.jwt.secret}") String base64Secret,
             @Value("${app.security.jwt.issuer}") String issuer
     ) {
-        SecretKey secretKey = new SecretKeySpec(Base64.getDecoder().decode(base64Secret), "HmacSHA256");
+        byte[] keyBytes;
+        try {
+            keyBytes = Base64.getDecoder().decode(base64Secret);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("JWT_SECRET must be valid Base64.", exception);
+        }
+        if (keyBytes.length < 32) {
+            throw new IllegalArgumentException("JWT_SECRET must decode to at least 32 bytes.");
+        }
+        SecretKey secretKey = new SecretKeySpec(keyBytes, "HmacSHA256");
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(secretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();

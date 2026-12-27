@@ -6,6 +6,8 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +18,7 @@ import com.luxspend.backend.subscription.dto.BillPaymentRequest;
 import com.luxspend.backend.subscription.dto.BillPaymentResponse;
 import com.luxspend.backend.subscription.dto.BillResponse;
 import com.luxspend.backend.subscription.dto.SubscriptionRequest;
+import com.luxspend.backend.subscription.dto.SubscriptionDashboardSummary;
 import com.luxspend.backend.subscription.dto.SubscriptionResponse;
 import com.luxspend.backend.notification.NotificationService;
 import com.luxspend.backend.transaction.FinancialTransaction;
@@ -78,6 +81,29 @@ public class SubscriptionService {
                 page.getTotalElements(),
                 page.getTotalPages()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public SubscriptionDashboardSummary dashboardSummary(UUID userId) {
+        long activeCount = subscriptionRepository.countByUser_IdAndStatusAndArchivedAtIsNull(
+                userId,
+                SubscriptionStatus.ACTIVE
+        );
+        BigDecimal monthlyCost = subscriptionRepository
+                .findAmountsByFrequency(userId, SubscriptionStatus.ACTIVE)
+                .stream()
+                .map(SubscriptionService::monthlyCost)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        LocalDate today = today();
+        List<BillResponse> upcomingBills = billRepository
+                .findTop5ByUser_IdAndDueDateGreaterThanEqualAndPaymentTransactionIsNullAndArchivedAtIsNullOrderByDueDateAsc(
+                        userId,
+                        today
+                )
+                .stream()
+                .map(bill -> toBillResponse(bill, today))
+                .toList();
+        return new SubscriptionDashboardSummary(activeCount, monthlyCost, upcomingBills);
     }
 
     @Transactional(readOnly = true)
@@ -388,6 +414,20 @@ public class SubscriptionService {
                 subscription.getUpdatedAt(),
                 subscription.getArchivedAt()
         );
+    }
+
+    private static BigDecimal monthlyCost(SubscriptionRepository.FrequencyAmountTotal total) {
+        BigDecimal amount = total.getAmount();
+        return switch (total.getFrequency()) {
+            case DAILY -> amount.multiply(BigDecimal.valueOf(365))
+                    .divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
+            case WEEKLY -> amount.multiply(BigDecimal.valueOf(52))
+                    .divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
+            case MONTHLY -> amount.setScale(2, RoundingMode.HALF_UP);
+            case QUARTERLY -> amount.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP);
+            case HALF_YEARLY -> amount.divide(BigDecimal.valueOf(6), 2, RoundingMode.HALF_UP);
+            case YEARLY -> amount.divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
+        };
     }
 
     private static BillResponse toBillResponse(Bill bill, LocalDate today) {

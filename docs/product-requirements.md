@@ -31,8 +31,9 @@ The supplied dashboard reference is visually inspired by a personal-finance dash
 - Register, log in, log out, and retrieve/update the current user's profile.
 - Securely hash passwords.
 - Support access-token and refresh-token flows, including refresh-token rotation and revocation.
-- Provide a password reset workflow.
-- Allow users to change their password and review or revoke sessions.
+- Allow users to change their password; changing it revokes all active refresh sessions.
+- Defer password reset and email verification until an email delivery approach is selected. New accounts can sign in immediately.
+- Active-session review and per-session revocation are later enhancements; logout revokes the current refresh session.
 - Enforce authorization and user ownership on every operation.
 - Two-factor authentication is a later enhancement, not an MVP dependency.
 
@@ -51,7 +52,9 @@ The dashboard presents a consolidated financial overview:
 
 Prefer one dashboard summary API response initially. Return only what the dashboard needs; do not download all transactions for client-side aggregation.
 
-The initial backend summary returns active account balances, month-to-date expenses against the same elapsed dates in the previous month, top expense categories, and the five most recent income, expense, or transfer activities. Investment, goal, subscription, and trend widgets remain future work.
+The initial backend summary returns active account balances, month-to-date expenses against the same elapsed dates in the previous month, a six-month expense trend, top expense categories, and the five most recent income, expense, or transfer activities. It also includes the current investment portfolio summary, up to five active goals, and active subscription count, estimated monthly cost, and up to five upcoming bills.
+
+The backend additionally provides user-scoped period analytics, deterministic spending insights, cross-domain search, display preferences (while keeping currency/timezone fixed for Release 1), and user-only support tickets. Administrative support access, staff replies, advanced notification types, and PDF reports remain outside the current backend implementation.
 
 ### 4.3 Accounts
 
@@ -120,7 +123,7 @@ Use a shared transaction domain with explicit types rather than a table dedicate
 - Support investment transactions and optional dividend/interest records as a later increment.
 - Use manual current-value updates initially. Live market prices, brokerage connections, and financial advice are not initial-release scope.
 
-The initial backend supports INR-only, manually tracked positions with the fixed asset types `MUTUAL_FUND`, `STOCK`, `FIXED_DEPOSIT`, `GOLD`, `CRYPTOCURRENCY`, `RECURRING_DEPOSIT`, and `OTHER`. Positions are tracking-only and do not change account balances or ordinary expense totals. Invested amount must be positive; current value may be zero; optional units must be positive. Purchase and valuation dates cannot be future dates, and a valuation cannot predate purchase. Valuations accept past dates and preserve the invested amount snapshot used for historical profit/loss; a new value on the same date replaces that date's snapshot. A position can be archived while its valuation history is retained; archived positions are excluded from active portfolio totals. Investment transactions, dividends/interest, live pricing, and dashboard integration remain later work.
+The initial backend supports INR-only, manually tracked positions with the fixed asset types `MUTUAL_FUND`, `STOCK`, `FIXED_DEPOSIT`, `GOLD`, `CRYPTOCURRENCY`, `RECURRING_DEPOSIT`, and `OTHER`. Positions are tracking-only and do not change account balances or ordinary expense totals. Invested amount must be positive; current value may be zero; optional units must be positive. Purchase and valuation dates cannot be future dates, and a valuation cannot predate purchase. Valuations accept past dates and preserve the invested amount snapshot used for historical profit/loss; a new value on the same date replaces that date's snapshot. A position can be archived while its valuation history is retained; archived positions are excluded from active portfolio totals and the dashboard includes the active portfolio summary. Investment transactions, dividends/interest, and live pricing remain later work.
 
 ### 4.8 Cards
 
@@ -129,7 +132,7 @@ The initial backend supports INR-only, manually tracked positions with the fixed
 - Never store CVV, PIN, full card number, or other authentication secrets.
 - Treat a card record as metadata; it is not a payment processor or bank connection.
 
-The initial backend stores cards as manual INR metadata, without account/transaction linkage. Credit cards require a statement closing day, recurring due day-of-month, positive credit limit, and manually maintained nonnegative outstanding amount; the outstanding amount may exceed the limit and utilization may exceed 100%. Debit cards do not have credit-cycle, limit, or outstanding fields. The next due date is derived from the due day in `Asia/Kolkata`, clamped to the last day of shorter months and restored to the configured day in later months. Only optional last-four digits are accepted. Deleting a card archives it; payment reminders and card analytics remain future work.
+The initial backend stores cards as manual INR metadata, without account/transaction linkage. Credit cards require a statement closing day, recurring due day-of-month, positive credit limit, and manually maintained nonnegative outstanding amount; the outstanding amount may exceed the limit and utilization may exceed 100%. Debit cards do not have credit-cycle, limit, or outstanding fields. The next due date is derived from the due day in `Asia/Kolkata`, clamped to the last day of shorter months and restored to the configured day in later months. Only optional last-four digits are accepted. Deleting a card archives it; bill/card due reminders are implemented, while card analytics remain future work.
 
 ### 4.9 Goals
 
@@ -152,7 +155,7 @@ Recommended addition even though it is not clearly shown in the reference image:
 - Ensure transfers and investment purchases are excluded from consumption budgets unless the user explicitly configures otherwise.
 - The initial backend supports one informational calendar-month budget per user. Category limits are allocations within the overall limit; parent-category limits include descendant expenses, and overlapping parent/child limits are not allowed. Overspending never blocks expense entry, and deleting a budget archives it.
 
-The initial subscriptions/bills backend supports recurring subscriptions, generated occurrences, status lifecycle, and atomic expense-linked bill payments. Persisted in-app reminders and subscription analytics remain future work.
+The initial subscriptions/bills backend supports recurring subscriptions, generated occurrences, status lifecycle, and atomic expense-linked bill payments. Persisted in-app due reminders are implemented; subscription-specific analytics remain future work.
 
 ### 4.11 Analytics and insights
 

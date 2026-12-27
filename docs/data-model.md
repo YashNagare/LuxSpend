@@ -36,6 +36,7 @@
 | `budgets` | User-owned calendar-month overall spending limit |
 | `budget_category_limits` | Optional expense-category allocations within a budget |
 | `notifications` | User, type, message/reference, created/read/dismissed state, deduplication key |
+| `user_settings` | User display preferences and optional user-owned defaults |
 | `support_tickets` | User-submitted support requests and status; access-controlled |
 | `audit_logs` | Selected security and sensitive domain events; avoid storing unnecessary financial detail |
 
@@ -105,6 +106,7 @@ Define these rules once in backend domain/query logic and reuse them across dash
 - **Goal remaining:** `max(target amount - saved amount, 0)`.
 - **Budget utilization:** eligible expenses divided by budget limit times 100; handle zero/missing budget.
 - **Subscription annualized cost:** normalize cadence to annual and divide for monthly estimate. Preserve original cadence and amount.
+- **Dashboard subscription monthly estimate:** daily amounts use 365 days/year and weekly amounts use 52 weeks/year; monthly, quarterly, half-yearly, and yearly amounts are divided by 1, 3, 6, and 12 respectively. Round each cadence aggregate to two decimal places before summing. This estimate is informational and does not change bill or expense records.
 - **Period comparison:** compare equivalent date ranges and use one source of truth for the displayed percentage. The initial dashboard compares month-to-date with the same dates in the previous month (clamped to month-end); when the prior amount is zero, percentage change is unavailable (`null`).
 
 Goal saved amount is the sum of contributions minus withdrawals. It does not affect account balances. Contributions may exceed the target and progress is not capped; status is `COMPLETED` when saved amount is at least the target, `ACTIVE` below it, and `ARCHIVED` when archived. A withdrawal must not make the date-scoped saved amount negative.
@@ -116,6 +118,8 @@ Investments are INR-only tracking positions and do not affect account ledgers or
 Cards are INR-only metadata and do not affect account ledgers. Debit cards have no credit-cycle fields. Credit cards require statement and due days from 1 to 31, a positive limit, and a nonnegative manually tracked outstanding amount; exceeding the limit is valid. Next due date is derived using the `Asia/Kolkata` current date; days 29-31 clamp to month-end and return to the configured day in following months. Only last four digits may be stored. Archiving preserves the card metadata.
 
 Notifications reference one bill or card and are scoped to the same owner through composite foreign keys. A unique `(user_id, deduplication_key)` constraint prevents duplicate scheduled reminders. Read and dismissal timestamps preserve notification history; domain events dismiss only unread reminders when they become stale.
+
+User settings are one row per user; theme/date format are display preferences, while Release 1 currency and timezone remain fixed to INR and `Asia/Kolkata`. An optional default account must belong to the same user. Support tickets are user-owned, retain their original text and timestamps, and are accessible only through self-service APIs; staff access is not implemented.
 
 Budgets use calendar-month expense totals. Category limits are portions of the overall amount; their sum cannot exceed it. Parent-category limits include descendant expenses, and a budget cannot configure limits for both a category and one of its descendants. Overspending is recorded and reported but never blocks an expense.
 

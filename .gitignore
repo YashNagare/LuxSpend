@@ -1,0 +1,5 @@
+# Local IDE settings
+.idea/
+
+# Personal Copilot agent instructions
+.github/agents/

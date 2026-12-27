@@ -4,17 +4,27 @@ import { coreApi } from '../coreApi'
 
 interface NotificationsNavLinkProps {
   glyph?: string
+  variant?: 'sidebar' | 'topbar'
 }
 
-export function NotificationsNavLink({ glyph = '◌' }: NotificationsNavLinkProps) {
+export function NotificationsNavLink({
+  glyph = '◌',
+  variant = 'sidebar',
+}: NotificationsNavLinkProps) {
   const unreadCount = useQuery({
     queryKey: ['notification-unread-count'],
     queryFn: coreApi.unreadNotificationCount,
   })
 
   return (
-    <NavLink className="sidebar-link" to="/notifications" aria-label="Notifications">
-      <span className="sidebar-glyph" aria-hidden="true">{glyph}</span>
+    <NavLink
+      className={variant === 'topbar' ? 'topbar-notification' : 'sidebar-link'}
+      to="/notifications"
+      aria-label="Notifications"
+    >
+      <span className={variant === 'topbar' ? 'topbar-notification-icon' : 'sidebar-glyph'} aria-hidden="true">
+        {glyph}
+      </span>
       <span>Notifications</span>
       {unreadCount.isError ? (
         <span className="notification-count-error" title="Unread count unavailable">!</span>

@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../features/auth/authState'
 import { NotificationsNavLink } from '../../features/core/components/NotificationsNavLink'
 
@@ -43,7 +44,18 @@ const navigationGroups = [
 
 export function AppShell() {
   const { isAuthenticated, isInitializing, user, logout } = useAuth()
+  const { pathname } = useLocation()
   const firstName = user?.displayName.trim().split(/\s+/)[0] || 'there'
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
+  const activeGroup = navigationGroups.find((group) =>
+    group.links.some((link) =>
+      link.to === '/' ? pathname === '/' : pathname === link.to || pathname.startsWith(`${link.to}/`),
+    ),
+  )
+  const activeLink = activeGroup?.links.find((link) =>
+    link.to === '/' ? pathname === '/' : pathname === link.to || pathname.startsWith(`${link.to}/`),
+  )
+  const pageTitle = activeLink?.label || (pathname === '/profile' ? 'Profile' : 'Your workspace')
 
   if (!isAuthenticated) {
     return (
@@ -76,15 +88,33 @@ export function AppShell() {
     <div className="app-shell app-shell-authenticated">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="app-sidebar">
-        <div className="sidebar-brand">
-          <NavLink className="brand" to="/" aria-label="LuxSpend overview">
-            <span className="brand-mark" aria-hidden="true" />
-            <span>LuxSpend</span>
-          </NavLink>
-          <span className="sidebar-caption">PRIVATE FINANCE</span>
+        <div className="sidebar-header-row">
+          <div className="sidebar-brand">
+            <NavLink className="brand" to="/" aria-label="LuxSpend overview">
+              <span className="brand-mark" aria-hidden="true" />
+              <span>LuxSpend</span>
+            </NavLink>
+            <span className="sidebar-caption">PRIVATE FINANCE</span>
+          </div>
+          <button
+            aria-controls="primary-sidebar-navigation"
+            aria-expanded={isMobileNavOpen}
+            aria-label={isMobileNavOpen ? 'Close navigation' : 'Open navigation'}
+            className="mobile-menu-toggle"
+            type="button"
+            onClick={() => setIsMobileNavOpen((isOpen) => !isOpen)}
+          >
+            <span aria-hidden="true">{isMobileNavOpen ? '×' : '≡'}</span>
+            <span>{isMobileNavOpen ? 'Close' : 'Menu'}</span>
+          </button>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Primary navigation">
+        <nav
+          className={`sidebar-nav${isMobileNavOpen ? ' is-open' : ''}`}
+          id="primary-sidebar-navigation"
+          aria-label="Primary navigation"
+          onClick={() => setIsMobileNavOpen(false)}
+        >
           {navigationGroups.map((group) => (
             <section className="sidebar-group" key={group.label}>
               <h2 className="sidebar-group-title">{group.label}</h2>
@@ -132,15 +162,19 @@ export function AppShell() {
 
       <div className="workspace">
         <header className="workspace-topbar">
-          <div className="workspace-greeting">
-            <p>YOUR FINANCIAL SPACE</p>
-            <span>Good to see you, <strong>{firstName}</strong></span>
+          <div className="workspace-context">
+            <span className="workspace-context-mark" aria-hidden="true">◫</span>
+            <div>
+              <p className="workspace-breadcrumb">LUXSPEND <span aria-hidden="true">/</span> {activeGroup?.label || 'ACCOUNT'}</p>
+              <strong className="workspace-page-title">{pageTitle}</strong>
+            </div>
           </div>
           <div className="topbar-actions">
-            <NavLink aria-label="Search" className="topbar-search" to="/search">
+            <NavLink aria-label="Search your finances" className="topbar-search" to="/search">
               <span aria-hidden="true">⌕</span>
-              <span>Search</span>
+              <span>Search your finances</span>
             </NavLink>
+            <NotificationsNavLink variant="topbar" />
             <NavLink className="topbar-profile" to="/profile" aria-label="Open your profile">
               {firstName.slice(0, 1).toUpperCase()}
             </NavLink>

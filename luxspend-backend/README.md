@@ -93,6 +93,11 @@ For Swagger UI, obtain the CSRF cookie first, copy its value into the CSRF autho
 ### Operational endpoints
 
 - Liveness/readiness are available under `/actuator/health`; health details are hidden.
+- Prometheus metrics are available under `/actuator/prometheus`.
+- HTTP requests emit JSON logs with method, route, status, duration, and `X-Correlation-ID`.
+- Security events log registration, login, refresh, logout, and password-change outcomes without passwords or tokens.
+- Scheduled subscription and notification jobs log success/failure with their run date.
+- API problem responses include `correlationId` when a correlation ID is available.
 - Request validation errors use RFC 9457 Problem Details with an `errors` list.
 - Database migrations live in `src/main/resources/db/migration`. Flyway creates and manages the `luxspend_app` PostgreSQL schema. Custom `DATABASE_URL` values must include `?currentSchema=luxspend_app`.
 

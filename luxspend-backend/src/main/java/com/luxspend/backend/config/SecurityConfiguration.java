@@ -100,8 +100,10 @@ public class SecurityConfiguration {
                 "Authorization",
                 "Content-Type",
                 "Idempotency-Key",
-                "X-XSRF-TOKEN"
+                "X-XSRF-TOKEN",
+                "X-Correlation-ID"
         ));
+        configuration.setExposedHeaders(List.of("X-Correlation-ID"));
         configuration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);

@@ -19,6 +19,9 @@ import com.luxspend.backend.auth.dto.UserResponse;
 import com.luxspend.backend.category.DefaultCategoryInitializer;
 import com.luxspend.backend.user.AppUser;
 import com.luxspend.backend.user.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,6 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -72,6 +77,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists.");
         }
         defaultCategoryInitializer.initializeFor(user);
+        logSecurityEvent("auth.register.success", user.getId());
         return createSession(user, tokenService.newSessionId(), tokenService.now().plus(authProperties.refreshTokenTtl()));
     }
 
@@ -84,8 +90,10 @@ public class AuthService {
         String passwordHash = user == null ? dummyPasswordHash : user.getPasswordHash();
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
         if (user == null || !passwordMatches) {
+            LOG.warn("security_event=auth.login.failure");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
+        logSecurityEvent("auth.login.success", user.getId());
         return createSession(user, tokenService.newSessionId(), tokenService.now().plus(authProperties.refreshTokenTtl()));
     }
 
@@ -94,6 +102,7 @@ public class AuthService {
         String tokenHash = hashToken(rawRefreshToken);
         Optional<RefreshToken> found = refreshTokenRepository.findByTokenHashForUpdate(tokenHash);
         if (found.isEmpty()) {
+            LOG.warn("security_event=auth.refresh.failure reason=invalid_or_unknown_token");
             return Optional.empty();
         }
 
@@ -101,11 +110,13 @@ public class AuthService {
         Instant now = tokenService.now();
         if (current.getRevokedAt() != null || !current.getExpiresAt().isAfter(now)) {
             refreshTokenRepository.revokeActiveTokensForSession(current.getSessionId());
+            LOG.warn("security_event=auth.refresh.failure reason=revoked_or_expired userId={}", current.getUser().getId());
             return Optional.empty();
         }
 
         current.revoke(now);
         refreshTokenRepository.save(current);
+        logSecurityEvent("auth.refresh.success", current.getUser().getId());
         return Optional.of(createSession(current.getUser(), current.getSessionId(), current.getExpiresAt()));
     }
 
@@ -115,7 +126,10 @@ public class AuthService {
             return;
         }
         refreshTokenRepository.findByTokenHashForUpdate(hashToken(rawRefreshToken))
-                .ifPresent(token -> refreshTokenRepository.revokeActiveTokensForSession(token.getSessionId()));
+                .ifPresent(token -> {
+                    refreshTokenRepository.revokeActiveTokensForSession(token.getSessionId());
+                    logSecurityEvent("auth.logout.success", token.getUser().getId());
+                });
     }
 
     @Transactional(readOnly = true)
@@ -147,6 +161,7 @@ public class AuthService {
         }
         user.changePasswordHash(passwordEncoder.encode(request.newPassword()));
         refreshTokenRepository.revokeActiveTokensForUser(userId);
+        logSecurityEvent("auth.password_change.success", userId);
     }
 
     private IssuedSession createSession(AppUser user, UUID sessionId, Instant expiresAt) {
@@ -171,6 +186,14 @@ public class AuthService {
 
     private static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static void logSecurityEvent(String event, UUID userId) {
+        MDC.put("event", event);
+        MDC.put("userId", userId.toString());
+        LOG.info("security_event={}", event);
+        MDC.remove("event");
+        MDC.remove("userId");
     }
 
     private static void validatePasswordByteLength(String password) {

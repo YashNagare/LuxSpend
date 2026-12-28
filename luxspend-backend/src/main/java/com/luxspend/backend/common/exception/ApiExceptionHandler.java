@@ -10,28 +10,41 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ProblemDetail> handleConflict(DataIntegrityViolationException exception) {
+        LOG.warn("Request conflict due to persisted data constraints");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT,
                 "The requested change conflicts with existing data."
         );
         problem.setTitle(HttpStatus.CONFLICT.getReasonPhrase());
+        addCorrelationId(problem);
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
     }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ProblemDetail> handleStatus(ResponseStatusException exception) {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+        if (status.is5xxServerError()) {
+            LOG.error("Request failed with status={}", status.value(), exception);
+        } else {
+            LOG.warn("Request rejected with status={} reason={}", status.value(), exception.getReason());
+        }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 status,
                 exception.getReason() == null ? status.getReasonPhrase() : exception.getReason()
         );
         problem.setTitle(status.getReasonPhrase());
+        addCorrelationId(problem);
         return ResponseEntity.status(status).body(problem);
     }
 
@@ -48,6 +61,26 @@ public class ApiExceptionHandler {
                         "message", error.getDefaultMessage() == null ? "Invalid value" : error.getDefaultMessage()
                 ))
                 .toList());
+        addCorrelationId(problem);
         return ResponseEntity.badRequest().body(problem);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ProblemDetail> handleUnexpected(Exception exception) {
+        LOG.error("Unhandled request failure", exception);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "An unexpected error occurred."
+        );
+        problem.setTitle(HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase());
+        addCorrelationId(problem);
+        return ResponseEntity.internalServerError().body(problem);
+    }
+
+    private static void addCorrelationId(ProblemDetail problem) {
+        String correlationId = MDC.get("correlationId");
+        if (correlationId != null) {
+            problem.setProperty("correlationId", correlationId);
+        }
     }
 }

@@ -3,6 +3,8 @@ package com.luxspend.backend.notification;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
 public class NotificationScheduler {
 
     private static final ZoneId FINANCIAL_ZONE = ZoneId.of("Asia/Kolkata");
+    private static final Logger LOG = LoggerFactory.getLogger(NotificationScheduler.class);
 
     private final NotificationService notificationService;
 
@@ -19,6 +22,13 @@ public class NotificationScheduler {
 
     @Scheduled(cron = "0 15 0 * * *", zone = "Asia/Kolkata")
     public void generateDueReminders() {
-        notificationService.generateDueReminders(LocalDate.now(FINANCIAL_ZONE));
+        LocalDate runDate = LocalDate.now(FINANCIAL_ZONE);
+        try {
+            notificationService.generateDueReminders(runDate);
+            LOG.info("event=scheduler.notification.success runDate={}", runDate);
+        } catch (RuntimeException exception) {
+            LOG.error("event=scheduler.notification.failure runDate={}", runDate, exception);
+            throw exception;
+        }
     }
 }

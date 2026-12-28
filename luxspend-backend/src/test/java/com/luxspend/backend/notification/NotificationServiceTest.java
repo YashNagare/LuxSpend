@@ -7,12 +7,23 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import com.luxspend.backend.card.Card;
 import com.luxspend.backend.card.CardRepository;
@@ -26,6 +37,107 @@ import com.luxspend.backend.user.AppUser;
 import org.junit.jupiter.api.Test;
 
 class NotificationServiceTest {
+
+    @Test
+    void listingMapsNotificationFieldsAndReadDismissOperationsAreIdempotent() {
+        NotificationRepository notificationRepository = mock(NotificationRepository.class);
+        NotificationService service = new NotificationService(
+                notificationRepository,
+                mock(BillRepository.class),
+                mock(CardRepository.class)
+        );
+        AppUser owner = owner();
+        UUID notificationId = UUID.randomUUID();
+        LocalDate dueDate = LocalDate.of(2026, 4, 10);
+        Instant createdAt = Instant.parse("2026-04-01T00:00:00Z");
+        Notification notification = new Notification();
+        ReflectionTestUtils.setField(notification, "id", notificationId);
+        ReflectionTestUtils.setField(notification, "user", owner);
+        ReflectionTestUtils.setField(notification, "type", NotificationType.BILL_DUE_TODAY);
+        ReflectionTestUtils.setField(notification, "title", "Bill due today");
+        ReflectionTestUtils.setField(notification, "message", "Internet bill is due.");
+        ReflectionTestUtils.setField(notification, "dueDate", dueDate);
+        ReflectionTestUtils.setField(notification, "createdAt", createdAt);
+        when(notificationRepository.findByIdAndUser_IdAndDismissedAtIsNull(notificationId, owner.getId()))
+                .thenReturn(Optional.of(notification));
+        when(notificationRepository.findAllByUser_Id(owner.getId(), PageRequest.of(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(notification), PageRequest.of(0, 20), 1));
+
+        service.markRead(owner.getId(), notificationId);
+        Instant readAt = notification.getReadAt();
+        service.markRead(owner.getId(), notificationId);
+        service.dismiss(owner.getId(), notificationId);
+        Instant dismissedAt = notification.getDismissedAt();
+        service.dismiss(owner.getId(), notificationId);
+        var page = service.list(owner.getId(), null, true, PageRequest.of(0, 20));
+
+        assertNotNull(readAt);
+        assertEquals(readAt, notification.getReadAt());
+        assertNotNull(dismissedAt);
+        assertEquals(dismissedAt, notification.getDismissedAt());
+        assertEquals(notificationId, page.items().getFirst().id());
+        assertEquals(NotificationType.BILL_DUE_TODAY, page.items().getFirst().type());
+        assertEquals("Bill due today", page.items().getFirst().title());
+        assertEquals("Internet bill is due.", page.items().getFirst().message());
+        assertEquals(dueDate, page.items().getFirst().dueDate());
+        assertEquals(createdAt, page.items().getFirst().createdAt());
+        assertEquals(readAt, page.items().getFirst().readAt());
+        assertEquals(dismissedAt, page.items().getFirst().dismissedAt());
+    }
+
+    @Test
+    void filteredListingAndBulkOperationsUseTheRequestedOwnerAndType() {
+        NotificationRepository notificationRepository = mock(NotificationRepository.class);
+        NotificationService service = new NotificationService(
+                notificationRepository,
+                mock(BillRepository.class),
+                mock(CardRepository.class)
+        );
+        UUID userId = UUID.randomUUID();
+        NotificationType type = NotificationType.BILL_DUE_SOON;
+        var pageable = PageRequest.of(0, 20, Sort.by("dueDate"));
+        when(notificationRepository.findAllByUser_IdAndTypeAndDismissedAtIsNull(userId, type, pageable))
+                .thenReturn(Page.empty(pageable));
+        when(notificationRepository.countByUser_IdAndReadAtIsNullAndDismissedAtIsNull(userId)).thenReturn(3L);
+
+        var page = service.list(userId, type, false, pageable);
+        var unreadCount = service.unreadCount(userId);
+        service.markAllRead(userId);
+        service.dismissUnreadBillReminders(userId, UUID.randomUUID());
+        service.dismissUnreadCardReminders(userId, UUID.randomUUID());
+
+        assertEquals(0, page.totalElements());
+        assertEquals(3L, unreadCount.count());
+        verify(notificationRepository).markUnreadAsRead(eq(userId), any());
+        verify(notificationRepository).dismissUnreadBillReminders(eq(userId), any(UUID.class), any());
+        verify(notificationRepository).dismissUnreadCardReminders(eq(userId), any(UUID.class), any());
+    }
+
+    @Test
+    void listingRejectsOversizedPagesAndUnsupportedSortFields() {
+        NotificationService service = new NotificationService(
+                mock(NotificationRepository.class),
+                mock(BillRepository.class),
+                mock(CardRepository.class)
+        );
+
+        ResponseStatusException oversized = org.junit.jupiter.api.Assertions.assertThrows(
+                ResponseStatusException.class,
+                () -> service.list(UUID.randomUUID(), null, false, PageRequest.of(0, 101))
+        );
+        ResponseStatusException unsupportedSort = org.junit.jupiter.api.Assertions.assertThrows(
+                ResponseStatusException.class,
+                () -> service.list(
+                        UUID.randomUUID(),
+                        null,
+                        false,
+                        PageRequest.of(0, 20, Sort.by("message"))
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, oversized.getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, unsupportedSort.getStatusCode());
+    }
 
     @Test
     void billRemindersAreGeneratedThreeDaysBeforeAndOnDueDate() {

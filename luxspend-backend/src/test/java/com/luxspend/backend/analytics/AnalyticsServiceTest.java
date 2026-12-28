@@ -3,6 +3,7 @@ package com.luxspend.backend.analytics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,7 +14,10 @@ import java.util.UUID;
 
 import com.luxspend.backend.transaction.TransactionRepository;
 import com.luxspend.backend.transaction.TransactionType;
+import com.luxspend.backend.transaction.PaymentMode;
+import com.luxspend.backend.transaction.ExpenseCategoryTotal;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -118,6 +122,66 @@ class AnalyticsServiceTest {
                         PageRequest.of(0, 20)
                 )
         );
+    }
+
+    @Test
+    void breakdownEndpointsMapAndPageRepositoryTotals() {
+        TransactionRepository repository = mock(TransactionRepository.class);
+        AnalyticsService service = new AnalyticsService(repository);
+        UUID userId = UUID.randomUUID();
+        LocalDate from = LocalDate.of(2026, 1, 1);
+        LocalDate to = LocalDate.of(2026, 1, 31);
+        UUID categoryId = UUID.randomUUID();
+        ExpenseCategoryTotal categoryTotal = mock(ExpenseCategoryTotal.class);
+        when(categoryTotal.getCategoryId()).thenReturn(categoryId);
+        when(categoryTotal.getCategoryName()).thenReturn("Food");
+        when(categoryTotal.getAmount()).thenReturn(new BigDecimal("45.00"));
+        when(repository.findCategoryTotalsByUserAndTypeAndTransactionDateBetween(
+                userId, TransactionType.EXPENSE, from, to, PageRequest.of(0, 1)
+        )).thenReturn(List.of(categoryTotal));
+        when(repository.findAllCategoryTotalsByUserAndTypeAndTransactionDateBetween(
+                userId, TransactionType.EXPENSE, from, to
+        )).thenReturn(List.of(categoryTotal));
+
+        var categories = service.categories(
+                userId, from, to, TransactionType.EXPENSE, PageRequest.of(0, 1)
+        );
+
+        assertEquals(1, categories.totalElements());
+        assertEquals(categoryId, categories.items().getFirst().categoryId());
+        assertEquals("Food", categories.items().getFirst().name());
+
+        TransactionRepository.AccountTransactionTotal accountTotal =
+                mock(TransactionRepository.AccountTransactionTotal.class);
+        when(accountTotal.getAccountId()).thenReturn(UUID.randomUUID());
+        when(accountTotal.getAccountName()).thenReturn("Bank");
+        when(accountTotal.getType()).thenReturn(TransactionType.EXPENSE);
+        when(accountTotal.getAmount()).thenReturn(new BigDecimal("20.00"));
+        when(repository.findAccountTotals(userId, from, to)).thenReturn(List.of(accountTotal));
+        var accounts = service.accounts(userId, from, to, PageRequest.of(0, 1));
+        assertEquals("Bank", accounts.items().getFirst().name());
+
+        TransactionRepository.PaymentModeTransactionTotal paymentTotal =
+                mock(TransactionRepository.PaymentModeTransactionTotal.class);
+        when(paymentTotal.getPaymentMode()).thenReturn(PaymentMode.UPI);
+        when(paymentTotal.getType()).thenReturn(TransactionType.EXPENSE);
+        when(paymentTotal.getAmount()).thenReturn(new BigDecimal("20.00"));
+        when(repository.findPaymentModeTotals(userId, from, to)).thenReturn(List.of(paymentTotal));
+        var paymentModes = service.paymentModes(userId, from, to, PageRequest.of(0, 1));
+        assertEquals("UPI", paymentModes.items().getFirst().paymentMode());
+
+        TransactionRepository.MerchantTransactionTotal merchantTotal =
+                mock(TransactionRepository.MerchantTransactionTotal.class);
+        when(merchantTotal.getMerchant()).thenReturn("Cafe");
+        when(merchantTotal.getAmount()).thenReturn(new BigDecimal("15.00"));
+        when(merchantTotal.getTransactionCount()).thenReturn(2L);
+        var pageable = PageRequest.of(0, 1);
+        when(repository.findMerchantTotals(userId, from, to, pageable))
+                .thenReturn(new PageImpl<>(List.of(merchantTotal), pageable, 1));
+        var merchants = service.merchants(userId, from, to, pageable);
+        assertEquals("Cafe", merchants.items().getFirst().merchant());
+        assertEquals(2L, merchants.items().getFirst().transactionCount());
+        verify(repository).findAccountTotals(userId, from, to);
     }
 
     private static TransactionRepository.MonthlyCashFlowTotal cashFlowTotal(

@@ -6,6 +6,7 @@ import com.luxspend.backend.category.Category;
 import com.luxspend.backend.category.CategoryType;
 import com.luxspend.backend.subscription.dto.BillPaymentRequest;
 import com.luxspend.backend.notification.NotificationService;
+import com.luxspend.backend.subscription.dto.SubscriptionRequest;
 import com.luxspend.backend.subscription.dto.SubscriptionResponse;
 import com.luxspend.backend.transaction.FinancialTransaction;
 import com.luxspend.backend.transaction.PaymentMode;
@@ -14,6 +15,8 @@ import com.luxspend.backend.transaction.TransactionType;
 import com.luxspend.backend.user.AppUser;
 import com.luxspend.backend.user.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -35,9 +38,266 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SubscriptionServiceTest {
+
+    @Test
+    void createSubscriptionTrimsNameAndCreatesFirstUpcomingBill() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                billRepository,
+                userRepository,
+                mock(TransactionService.class),
+                mock(NotificationService.class)
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        LocalDate dueDate = today.plusDays(10);
+        SubscriptionRequest request = new SubscriptionRequest(
+                "  Internet  ",
+                new BigDecimal("50.00"),
+                BillingFrequency.MONTHLY,
+                today,
+                dueDate
+        );
+        when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
+        when(subscriptionRepository.saveAndFlush(any(Subscription.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(billRepository.findBySubscription_IdAndDueDateAndArchivedAtIsNull(any(), any()))
+                .thenReturn(Optional.empty());
+
+        SubscriptionResponse response = service.createSubscription(owner.getId(), request);
+
+        assertEquals("Internet", response.name());
+        assertEquals(dueDate, response.nextDueDate());
+        assertEquals(SubscriptionStatus.ACTIVE, response.status());
+        verify(billRepository).save(any(Bill.class));
+        verify(subscriptionRepository).save(any(Subscription.class));
+    }
+
+    @Test
+    void invalidSubscriptionDatesAreRejectedBeforeLookingUpOwner() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                mock(BillRepository.class),
+                userRepository,
+                mock(TransactionService.class),
+                mock(NotificationService.class)
+        );
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.createSubscription(UUID.randomUUID(), new SubscriptionRequest(
+                        "Internet",
+                        new BigDecimal("50.00"),
+                        BillingFrequency.MONTHLY,
+                        today,
+                        today.minusDays(1)
+                ))
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verifyNoInteractions(userRepository, subscriptionRepository);
+    }
+
+    @Test
+    void cancellingSubscriptionArchivesFutureBillsAndDismissesTheirReminders() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        NotificationService notificationService = mock(NotificationService.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                billRepository,
+                mock(UserRepository.class),
+                mock(TransactionService.class),
+                notificationService
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        Subscription subscription = new Subscription(
+                owner,
+                "Internet",
+                new BigDecimal("50.00"),
+                BillingFrequency.MONTHLY,
+                today,
+                today.plusMonths(1)
+        );
+        Bill futureBill = new Bill(subscription, new BigDecimal("50.00"), today.plusMonths(1));
+        when(subscriptionRepository.findByIdAndUserIdForUpdate(subscription.getId(), owner.getId()))
+                .thenReturn(Optional.of(subscription));
+        when(billRepository.findAllBySubscription_IdAndDueDateAfterAndPaymentTransactionIsNullAndArchivedAtIsNull(
+                subscription.getId(),
+                today
+        )).thenReturn(List.of(futureBill));
+
+        SubscriptionResponse response = service.changeStatus(
+                owner.getId(),
+                subscription.getId(),
+                SubscriptionStatus.CANCELLED
+        );
+
+        assertEquals(SubscriptionStatus.CANCELLED, response.status());
+        assertEquals(null, response.nextDueDate());
+        assertTrue(futureBill.isArchived());
+        verify(billRepository).saveAll(List.of(futureBill));
+        verify(notificationService).dismissUnreadBillReminders(owner.getId(), futureBill.getId());
+    }
+
+    @Test
+    void listSubscriptionsMapsPageAndUsesArchivedFilter() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                mock(BillRepository.class),
+                mock(UserRepository.class),
+                mock(TransactionService.class),
+                mock(NotificationService.class)
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        Subscription subscription = new Subscription(
+                owner,
+                "Internet",
+                new BigDecimal("50.00"),
+                BillingFrequency.MONTHLY,
+                today,
+                today.plusDays(1)
+        );
+        var pageable = PageRequest.of(0, 10);
+        when(subscriptionRepository.findAllByUser_Id(owner.getId(), pageable))
+                .thenReturn(new PageImpl<>(List.of(subscription), pageable, 1));
+
+        var response = service.listSubscriptions(owner.getId(), true, pageable);
+
+        assertEquals(1, response.totalElements());
+        assertEquals(subscription.getId(), response.items().getFirst().id());
+        assertEquals("Internet", response.items().getFirst().name());
+        verify(subscriptionRepository).findAllByUser_Id(owner.getId(), pageable);
+    }
+
+    @Test
+    void updateSubscriptionRefreshesTheUpcomingOccurrence() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                billRepository,
+                mock(UserRepository.class),
+                mock(TransactionService.class),
+                mock(NotificationService.class)
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        LocalDate dueDate = today.plusDays(10);
+        Subscription subscription = new Subscription(
+                owner,
+                "Old name",
+                new BigDecimal("20.00"),
+                BillingFrequency.MONTHLY,
+                today,
+                dueDate
+        );
+        Bill upcoming = new Bill(subscription, new BigDecimal("20.00"), dueDate);
+        when(subscriptionRepository.findByIdAndUserIdForUpdate(subscription.getId(), owner.getId()))
+                .thenReturn(Optional.of(subscription));
+        when(billRepository
+                .findFirstBySubscription_IdAndDueDateAfterAndPaymentTransactionIsNullAndArchivedAtIsNullOrderByDueDateAsc(
+                        subscription.getId(),
+                        today
+                )).thenReturn(Optional.of(upcoming));
+        when(billRepository.findBySubscription_IdAndDueDateAndArchivedAtIsNull(subscription.getId(), dueDate))
+                .thenReturn(Optional.empty());
+
+        SubscriptionResponse response = service.updateSubscription(
+                owner.getId(),
+                subscription.getId(),
+                new SubscriptionRequest(
+                        "  Updated name ",
+                        new BigDecimal("35.00"),
+                        BillingFrequency.MONTHLY,
+                        today,
+                        dueDate
+                )
+        );
+
+        assertEquals("Updated name", response.name());
+        assertEquals(new BigDecimal("35.00"), upcoming.getExpectedAmount());
+        assertEquals(dueDate, upcoming.getDueDate());
+        verify(billRepository).save(upcoming);
+    }
+
+    @Test
+    void futureBillPaymentDateIsRejectedBeforeRepositoryAccess() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                billRepository,
+                mock(UserRepository.class),
+                mock(TransactionService.class),
+                mock(NotificationService.class)
+        );
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        BillPaymentRequest request = new BillPaymentRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                new BigDecimal("20.00"),
+                today.plusDays(1),
+                PaymentMode.UPI
+        );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.payBill(UUID.randomUUID(), UUID.randomUUID(), request)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verifyNoInteractions(subscriptionRepository, billRepository);
+    }
+
+    @Test
+    void archivingBillDismissesItsReminderWithoutAdvancingUnrelatedOccurrences() {
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        BillRepository billRepository = mock(BillRepository.class);
+        NotificationService notificationService = mock(NotificationService.class);
+        SubscriptionService service = new SubscriptionService(
+                subscriptionRepository,
+                billRepository,
+                mock(UserRepository.class),
+                mock(TransactionService.class),
+                notificationService
+        );
+        AppUser owner = new AppUser("owner@example.test", "Owner", "password-hash");
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        Subscription subscription = new Subscription(
+                owner,
+                "Internet",
+                new BigDecimal("20.00"),
+                BillingFrequency.MONTHLY,
+                today,
+                today.plusMonths(3)
+        );
+        Bill bill = new Bill(subscription, new BigDecimal("20.00"), today.plusMonths(1));
+        when(billRepository.findSubscriptionIdByBillIdAndUserId(bill.getId(), owner.getId()))
+                .thenReturn(Optional.of(subscription.getId()));
+        when(subscriptionRepository.findByIdAndUserIdForUpdate(subscription.getId(), owner.getId()))
+                .thenReturn(Optional.of(subscription));
+        when(billRepository.findActiveByIdForUpdate(bill.getId(), owner.getId())).thenReturn(Optional.of(bill));
+
+        service.archiveBill(owner.getId(), bill.getId());
+
+        assertTrue(bill.isArchived());
+        verify(notificationService).dismissUnreadBillReminders(owner.getId(), bill.getId());
+        verify(subscriptionRepository, never()).save(subscription);
+    }
 
     @Test
     void dashboardSummaryNormalizesActiveSubscriptionCostByFrequency() {

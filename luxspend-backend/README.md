@@ -122,7 +122,7 @@ For Swagger UI, obtain the CSRF cookie first, copy its value into the CSRF autho
 mvn --batch-mode --no-transfer-progress verify
 ```
 
-GitHub Actions runs this verification with Java 21 for backend changes and pull requests.
+`verify` runs the JUnit suite, generates the JaCoCo report at `target/site/jacoco/`, and fails if total line coverage falls below 80%. GitHub Actions runs this verification with Java 21 for backend changes and pull requests.
 
 ## ◈ Related docs
 

@@ -1041,9 +1041,18 @@ a {
 
 .card-record {
   padding: 16px;
-  border: 1px solid #e5ebf3;
-  border-radius: 10px;
-  background: linear-gradient(145deg, #ffffff, #f7f9fc);
+  border: 1px solid rgba(217, 182, 111, 0.24);
+  border-radius: 14px;
+  color: var(--ivory);
+  background: linear-gradient(145deg, rgba(39, 52, 71, 0.98), rgba(24, 34, 50, 0.98));
+  box-shadow: inset 0 1px rgba(248, 250, 252, 0.04), 0 10px 24px rgba(0, 0, 0, 0.14);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.card-record:hover {
+  transform: translateY(-2px);
+  border-color: rgba(217, 182, 111, 0.48);
+  box-shadow: inset 0 1px rgba(248, 250, 252, 0.06), 0 14px 28px rgba(0, 0, 0, 0.22);
 }
 
 .card-record-heading {
@@ -1061,7 +1070,7 @@ a {
 .card-record-heading p,
 .card-meta-note {
   margin: 0;
-  color: #64748b;
+  color: rgba(248, 250, 252, 0.62);
   font-size: 13px;
 }
 
@@ -1090,7 +1099,7 @@ a {
   gap: 12px;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid #e5ebf3;
+  border-top: 1px solid rgba(100, 116, 139, 0.3);
 }
 
 .card-details > div {
@@ -1099,7 +1108,7 @@ a {
 }
 
 .card-details span {
-  color: #64748b;
+  color: rgba(248, 250, 252, 0.58);
   font-size: 12px;
 }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../features/auth/authState'
-import { NotificationsNavLink } from '../../features/core/components/NotificationsNavLink'
+import { NotificationsNavLink } from '../../features/notifications/components/NotificationsNavLink'
 
 const navigationGroups = [
   {

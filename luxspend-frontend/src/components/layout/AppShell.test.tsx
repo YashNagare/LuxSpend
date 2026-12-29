@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../../features/auth/authState'
 import { AppShell } from './AppShell'
 
-vi.mock('../../features/core/components/NotificationsNavLink', () => ({
+vi.mock('../../features/notifications/components/NotificationsNavLink', () => ({
   NotificationsNavLink: () => (
     <a className="sidebar-link" href="/notifications">
       <span>Notifications</span>

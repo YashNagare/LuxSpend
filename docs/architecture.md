@@ -60,21 +60,39 @@ LuxSpend/
 │   ├── package.json
 │   ├── public/
 │   └── src/
-│       ├── app/
-│       ├── components/
-│       ├── features/
-│       ├── hooks/
-│       ├── services/
-│       ├── types/
-│       ├── utils/
-│       └── styles/
+│       ├── app/                    # App, router, providers
+│       ├── components/layout/      # Shared application shell
+│       ├── features/               # Domain pages and feature helpers
+│       │   ├── accounts/
+│       │   ├── analytics/
+│       │   ├── auth/
+│       │   ├── budgets/
+│       │   ├── cards/
+│       │   ├── categories/
+│       │   ├── dashboard/
+│       │   ├── goals/
+│       │   ├── help/
+│       │   ├── investments/
+│       │   ├── notifications/
+│       │   ├── search/
+│       │   ├── settings/
+│       │   ├── subscriptions/
+│       │   ├── support/
+│       │   ├── transactions/
+│       │   ├── transfers/
+│       │   └── not-found/
+│       ├── services/               # API client and finance API
+│       ├── types/                  # Shared API/domain types
+│       ├── utils/                  # Shared formatting/request helpers
+│       ├── index.css
+│       └── main.tsx
 ├── docs/
 ├── .github/workflows/
 ├── .gitignore
 └── README.md
 ```
 
-The current checkout has `luxspend-backend/` with a Spring Boot 4 application targeting Java 21, PostgreSQL/Flyway setup, authentication/profile APIs, accounts/categories, income/expense transactions, transfers, a dashboard summary API, manually tracked investments with valuation history, safe card metadata and due-date tracking, persisted bill/card notifications, goals with contribution history, monthly budgets, and recurring subscriptions with bill occurrences. The frontend directory and remaining domain modules above are planned structure. Do not create empty placeholder directories solely to match this diagram.
+The current checkout has `luxspend-backend/` with a Spring Boot 4 application targeting Java 21, PostgreSQL/Flyway setup, authentication/profile APIs, accounts/categories, income/expense transactions, transfers, a dashboard summary API, manually tracked investments with valuation history, safe card metadata and due-date tracking, persisted bill/card notifications, goals with contribution history, monthly budgets, and recurring subscriptions with bill occurrences. The React frontend is organized by domain under `src/features/`; shared API access, domain types, and utilities live under `src/services/`, `src/types/`, and `src/utils/`. Keep feature-specific helpers with their owning feature and shared UI in `src/components/`. Do not create empty placeholder directories solely to match this diagram.
 
 ## 3. Backend module conventions
 
